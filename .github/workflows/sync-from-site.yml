@@ -12,12 +12,14 @@ jobs:
         run: |
           set -e
           base=https://tramo-3i4f1q.freebuff.site
-          curl -fsS "$base/index.html" -o public/index.html
-          curl -fsS "$base/styles.css" -o public/styles.css
-          curl -fsS "$base/sw.js" -o public/sw.js
-          curl -fsS "$base/js/app.js" -o public/js/app.js
-          curl -fsS "$base/js/map.js" -o public/js/map.js
-          curl -fsS "$base/js/tiles.js" -o public/js/tiles.js
+          curl -fsSL "$base/" -o public/index.html
+          curl -fsSL "$base/styles.css" -o public/styles.css
+          curl -fsSL "$base/sw.js" -o public/sw.js
+          curl -fsSL "$base/js/app.js" -o public/js/app.js
+          curl -fsSL "$base/js/map.js" -o public/js/map.js
+          curl -fsSL "$base/js/tiles.js" -o public/js/tiles.js
+          test -s public/index.html
+          grep -q s-draw public/index.html
       - name: Guardar en el repositorio
         run: |
           git config user.name "Tramo"
