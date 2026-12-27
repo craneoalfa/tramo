@@ -1,0 +1,27 @@
+name: sync-from-site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar archivos de la version publicada
+        run: |
+          set -e
+          base=https://tramo-3i4f1q.freebuff.site
+          curl -fsS "$base/index.html" -o public/index.html
+          curl -fsS "$base/styles.css" -o public/styles.css
+          curl -fsS "$base/sw.js" -o public/sw.js
+          curl -fsS "$base/js/app.js" -o public/js/app.js
+          curl -fsS "$base/js/map.js" -o public/js/map.js
+          curl -fsS "$base/js/tiles.js" -o public/js/tiles.js
+      - name: Guardar en el repositorio
+        run: |
+          git config user.name "Tramo"
+          git config user.email "tramo@users.noreply.github.com"
+          git add -A public
+          git diff --cached --quiet || git commit -m "Mapa OpenTopoMap, rutas dibujadas y mapa sin conexion (desde la version publicada)"
+          git push
