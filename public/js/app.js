@@ -1,7 +1,7 @@
 // Tramo — controlador de la interfaz (pantallas, grabación, copiloto y telemetría).
 
 import { detectNotes, noteLabel } from './curves.js';
-import { SpeedEstimator, makeProjection } from './geo.js';
+import { SpeedEstimator } from './geo.js';
 import { Recorder } from './recorder.js';
 import { CopilotEngine } from './copilot.js';
 import { TelemetryEngine } from './telemetry.js';
@@ -9,6 +9,8 @@ import { Voice } from './voice.js';
 import { Motion } from './motion.js';
 import { store } from './storage.js';
 import { esc, fmtKm, fmtMeters, fmtTime, fmtTimeTenths, fmtDate, fmtAgo, enDist, round10 } from './format.js';
+import { TramoMap, packStore, cacheApiOk, downloadTileBlob, savePackTile, deletePackTiles } from './map.js';
+import { planPack, packSignature, pathLengthM, tileUrl, PACK } from './tiles.js';
 
 // ---------------------------------------------------------------------------
 // Base
@@ -36,6 +38,15 @@ const state = {
   telemetry: null,
   teleResult: null,
   teleSelection: 'free',
+  draw: null,
+  drawMap: null,
+  stageMap: null,
+  recMap: null,
+  copilotMap: null,
+  copilotMapRun: null,
+  offlineStageId: null,
+  offlineDl: null,
+  offlineFlash: null,
 };
 voice.setEnabled(state.settings.voiceOn);
 
@@ -93,6 +104,17 @@ function shortLabel(note) {
 
 function dec1(v) {
   return Number(v || 0).toFixed(1).replace('.', ',');
+}
+
+/** Tamaño en MB con palabras sencillas: «1,2 MB». */
+function fmtMB(bytes) {
+  const mb = Math.max(0.1, (Number(bytes) || 0) / (1024 * 1024));
+  const txt = mb < 10 ? mb.toFixed(1) : String(Math.round(mb));
+  return `${txt.replace('.', ',')} MB`;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +296,30 @@ function activate(name) {
   else stopTicker();
   const render = RENDER[name];
   if (render) render();
+  onScreenShown(name);
+}
+
+/** Ajustes al tamaño real de la pantalla después de mostrarla (mapas). */
+function onScreenShown(name) {
+  requestAnimationFrame(() => {
+    if (name === 'draw' && state.drawMap) state.drawMap.resize();
+    if (name === 'stage' && state.stageMap) state.stageMap.resize();
+    if (name === 'record-run' && state.recMap) {
+      state.recMap.resize();
+      if (state.record) state.recMap.setTrack(state.record.recorder.points);
+    }
+    if (name === 'copilot-run' && state.copilotMap) {
+      state.copilotMap.resize();
+      const run = state.copilot;
+      if (run) {
+        if (state.copilotMapRun !== run) {
+          state.copilotMapRun = run;
+          state.copilotMap.setRoute(run.stage.points, { fit: true });
+        }
+        if (run.pos) state.copilotMap.setCar(run.pos.lat, run.pos.lon);
+      }
+    }
+  });
 }
 
 function go(name, opts = {}) {
@@ -398,7 +444,7 @@ function renderHome() {
   list.innerHTML = stages
     .map((s) => {
       const curves = curveCountOf(s);
-      const meta = `${fmtKm(s.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'}`;
+      const meta = `${fmtKm(s.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'}${s.source === 'drawn' ? ' · dibujada' : ''}`;
       const lr = s.lastRun;
       const sub = lr ? `Última vez: ${fmtTime(lr.durationS)} · máx ${lr.maxKmh} km/h` : 'Todavía no lo has corrido';
       return `<button class="stage-card" type="button" data-stage-id="${esc(s.id)}"><span class="stage-main"><span class="stage-name">${esc(s.name)}</span><span class="stage-meta">${meta}</span><span class="stage-sub">${sub} · ${fmtAgo(s.createdAt)}</span></span><span class="stage-cta" aria-hidden="true">›</span></button>`;
@@ -422,8 +468,46 @@ function renderStage() {
     return;
   }
   const curves = curveCountOf(stage);
+  const drawn = stage.source === 'drawn';
+  const badge = $('#sd-badge');
+  if (badge) {
+    badge.textContent = drawn ? 'Ruta dibujada' : 'Tramo grabado';
+    badge.className = 'badge ' + (drawn ? 'badge-cyan' : 'badge-amber');
+  }
   setText('sd-name', stage.name);
-  setText('sd-meta', `${fmtKm(stage.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'} · ${(stage.notes || []).length} notas · grabado ${fmtAgo(stage.createdAt)}`);
+  setText(
+    'sd-meta',
+    `${fmtKm(stage.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'} · ${(stage.notes || []).length} notas · ${drawn ? 'dibujada' : 'grabado'} ${fmtAgo(drawn && stage.editedAt ? stage.editedAt : stage.createdAt)}`
+  );
+  // Mapa del tramo (solo se ve; para tocar está el editor).
+  if (!state.stageMap && $('#sd-canvas')) {
+    state.stageMap = new TramoMap($('#sd-canvas'), { fitPad: 22, fitMaxZoom: 16.2 });
+  }
+  if (state.stageMap) {
+    state.stageMap.resize();
+    state.stageMap.setRoute(stage.points || [], { fit: true });
+  }
+  // Mapa sin conexión.
+  const editBtn = $('#btn-sd-edit');
+  if (editBtn) editBtn.hidden = !drawn;
+  const offBtn = $('#btn-sd-offline');
+  const pack = packStore.get(stage.id);
+  const plan = planPack(stage.points || []);
+  if (pack && plan.ok && pack.sig === packSignature(plan.tiles)) {
+    setText('sd-offline-info', `Mapa descargado: ocupa ${fmtMB(pack.bytes)}. Se ve también en modo avión.`);
+    if (offBtn) offBtn.textContent = 'Ver mapa sin conexión';
+  } else if (pack) {
+    setText(
+      'sd-offline-info',
+      plan.ok
+        ? 'La ruta cambió. Actualiza el mapa descargado para verlo sin conexión.'
+        : 'El mapa descargado ya no sirve para esta ruta. Entra y bórralo para liberar espacio.'
+    );
+    if (offBtn) offBtn.textContent = 'Mapa sin conexión';
+  } else {
+    setText('sd-offline-info', 'Aún no has descargado el mapa. Descárgalo para ver el mapa sin señal.');
+    if (offBtn) offBtn.textContent = 'Descargar mapa del tramo';
+  }
   const lastCard = $('#sd-last');
   const lr = stage.lastRun;
   if (lr) {
@@ -484,6 +568,8 @@ function deleteCurrentStage() {
         onClick() {
           state.stages = state.stages.filter((s) => s.id !== stage.id);
           store.saveStages(state.stages);
+          removePackOf(stage.id);
+          if (state.draw && state.draw.stageId === stage.id) state.draw = null;
           state.stageId = null;
           goHome();
           return true;
@@ -642,67 +728,19 @@ function haltRecordRun(run) {
 }
 
 function drawTrace(run) {
-  const canvas = $('#rec-canvas');
-  if (!canvas) return;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  if (!w || !h) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cw = Math.round(w * dpr);
-  const ch = Math.round(h * dpr);
-  if (canvas.width !== cw || canvas.height !== ch) {
-    canvas.width = cw;
-    canvas.height = ch;
+  if (!state.recMap) return;
+  state.recMap.setTrack(run.recorder.points);
+}
+
+/** Pantalla de grabar en marcha: el mapa se crea una vez y muestra el trazo. */
+function renderRecordRun() {
+  if (!state.recMap && $('#rec-canvas')) {
+    state.recMap = new TramoMap($('#rec-canvas'), { fitPad: 26, fitMaxZoom: 16.2 });
   }
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const pts = run.recorder.points;
-  if (!pts.length) return;
-  const proj = makeProjection(pts[0].lat, pts[0].lon);
-  const xy = pts.map((p) => proj.toXY(p.lat, p.lon));
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const [x, y] of xy) {
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+  if (state.recMap) {
+    state.recMap.resize();
+    state.recMap.setTrack(state.record ? state.record.recorder.points : []);
   }
-  const pad = 20;
-  const spanX = Math.max(maxX - minX, 1);
-  const spanY = Math.max(maxY - minY, 1);
-  const scale = Math.min((w - 2 * pad) / spanX, (h - 2 * pad) / spanY, 2.2);
-  const offX = (w - spanX * scale) / 2 - minX * scale;
-  const offY = (h - spanY * scale) / 2 + maxY * scale;
-  const X = (x) => offX + x * scale;
-  const Y = (y) => offY - y * scale;
-  if (xy.length > 1) {
-    ctx.beginPath();
-    ctx.moveTo(X(xy[0][0]), Y(xy[0][1]));
-    for (let i = 1; i < xy.length; i++) ctx.lineTo(X(xy[i][0]), Y(xy[i][1]));
-    ctx.strokeStyle = '#ffc83d';
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.stroke();
-  }
-  // Punto de inicio (verde) y posición actual (blanca con borde ámbar).
-  ctx.beginPath();
-  ctx.arc(X(xy[0][0]), Y(xy[0][1]), 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#35d07f';
-  ctx.fill();
-  const last = xy[xy.length - 1];
-  ctx.beginPath();
-  ctx.arc(X(last[0]), Y(last[1]), 6.5, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.strokeStyle = '#ffc83d';
-  ctx.lineWidth = 3;
-  ctx.stroke();
 }
 
 function stopRecordingAndSave() {
@@ -764,7 +802,7 @@ function renderRecordDone() {
   const { stage, saved } = R;
   const curves = curveCountOf(stage);
   const badge = $('#rd-badge');
-  badge.textContent = saved ? 'Listo' : 'Sin guardar';
+  badge.textContent = saved ? (stage.source === 'drawn' ? 'Ruta dibujada' : 'Listo') : 'Sin guardar';
   badge.className = 'badge ' + (saved ? 'badge-green' : 'badge-amber');
   setText('rd-name', stage.name);
   setText('rd-meta', `${fmtKm(stage.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'} · ${fmtDate(stage.createdAt)}`);
@@ -857,6 +895,7 @@ async function beginCopilotFlow(btn) {
     wake: null,
     ended: false,
     startedAt: now,
+    pos: { lat: res.coords.latitude, lon: res.coords.longitude },
     gps: { lastFixAt: now, acc: Number.isFinite(res.coords.accuracy) ? res.coords.accuracy : null, denied: false },
   };
   state.copilot = run;
@@ -887,6 +926,8 @@ function onCopilotFix(run, pos) {
   const now = Date.now();
   run.gps.lastFixAt = now;
   run.gps.acc = Number.isFinite(c.accuracy) ? c.accuracy : null;
+  run.pos = { lat: c.latitude, lon: c.longitude };
+  if (state.copilotMap && state.copilotMapRun === run) state.copilotMap.setCar(c.latitude, c.longitude);
   const st = run.engine.handleFix({
     lat: c.latitude,
     lon: c.longitude,
@@ -957,6 +998,8 @@ function renderCopilotHud(st, run) {
   } else {
     alertEl.hidden = true;
   }
+  // Mapa pequeño: el carro avanza sobre la ruta.
+  if (state.copilotMap && run && run.pos) state.copilotMap.setCar(run.pos.lat, run.pos.lon);
 }
 
 function bestOf(prevBest, run) {
@@ -1353,6 +1396,636 @@ function renderTeleDone() {
 }
 
 // ---------------------------------------------------------------------------
+// Copiloto: mapa pequeño en marcha
+// ---------------------------------------------------------------------------
+
+function renderCopilotRun() {
+  if (!state.copilotMap && $('#cp-canvas')) {
+    state.copilotMap = new TramoMap($('#cp-canvas'), { fitPad: 12, fitMaxZoom: 16.2, thin: true });
+  }
+  const map = state.copilotMap;
+  const run = state.copilot;
+  if (!map) return;
+  map.resize();
+  if (!run) return;
+  if (state.copilotMapRun !== run) {
+    state.copilotMapRun = run;
+    map.setRoute(run.stage.points, { fit: true });
+  }
+  if (run.pos) map.setCar(run.pos.lat, run.pos.lon);
+}
+
+// ---------------------------------------------------------------------------
+// Dibujar ruta
+// ---------------------------------------------------------------------------
+
+function openDrawEditor(stageId = null) {
+  const stage = stageId ? getStage(stageId) : null;
+  state.draw = {
+    stageId: stage ? stage.id : null,
+    name: stage ? stage.name : '',
+    points: stage ? stage.points.map((p) => ({ lat: p.lat, lon: p.lon })) : [],
+    mode: 'points',
+    selected: -1,
+    insertAfter: null,
+    undo: [],
+    fitted: false,
+    located: !!stage,
+  };
+  state.recordResult = null;
+  hideBox('draw-error');
+  go('draw');
+}
+
+function renderDraw() {
+  const D = state.draw;
+  if (!D) {
+    goHome();
+    return;
+  }
+  hideBox('draw-error');
+  if (!state.drawMap && $('#draw-canvas')) {
+    state.drawMap = new TramoMap($('#draw-canvas'), {
+      interactive: true,
+      vertices: true,
+      fitPad: 36,
+      fitMaxZoom: 16.4,
+      onTap: onDrawTap,
+      onMarkerGrab: onDrawMarkerGrab,
+      onMarkerDrag: onDrawMarkerDrag,
+      onMarkerDrop: onDrawMarkerDrop,
+      onDraw: onDrawStroke,
+    });
+  }
+  const map = state.drawMap;
+  if (map) {
+    map.resize();
+    map.setMode(D.mode);
+    map.setSelected(D.selected);
+    map.setRoute(D.points);
+    if (!D.fitted) {
+      D.fitted = true;
+      if (D.points.length) map.fit(D.points);
+      else locateDrawMap();
+    }
+  }
+  $('#draw-name').value = D.name || '';
+  setText('draw-title', D.stageId ? 'Editar ruta' : 'Dibujar ruta');
+  refreshDraw();
+}
+
+/** Si la ruta es nueva, centra el mapa donde está Gabriel (si da permiso). */
+function locateDrawMap() {
+  if (!state.draw || state.draw.located) return;
+  state.draw.located = true;
+  if (geoSupportProblem()) return;
+  getPositionOnce().then((res) => {
+    if (!res.ok) return;
+    const D = state.draw;
+    if (!D || D.points.length || !state.drawMap) return;
+    state.drawMap.fit([{ lat: res.coords.latitude, lon: res.coords.longitude }], { maxZoom: 16.2 });
+  });
+}
+
+function refreshDraw() {
+  const D = state.draw;
+  if (!D) return;
+  const map = state.drawMap;
+  if (map) {
+    map.setMode(D.mode);
+    map.setSelected(D.selected);
+    map.setRoute(D.points);
+  }
+  const pointsMode = D.mode !== 'finger';
+  const mp = $('#draw-mode-points');
+  const mf = $('#draw-mode-finger');
+  if (mp) mp.setAttribute('aria-pressed', String(pointsMode));
+  if (mf) mf.setAttribute('aria-pressed', String(!pointsMode));
+  const sel = pointsMode && D.selected >= 0 && D.selected < D.points.length;
+  const insertBtn = $('#draw-insert');
+  if (insertBtn) {
+    insertBtn.disabled = !sel || D.insertAfter != null;
+    insertBtn.setAttribute('aria-pressed', String(D.insertAfter != null));
+    insertBtn.textContent = D.insertAfter != null ? 'Cancelar meter punto' : 'Meter punto al lado';
+  }
+  const delBtn = $('#draw-delete');
+  if (delBtn) {
+    delBtn.disabled = !sel;
+    delBtn.textContent = sel ? `Borrar punto ${D.selected + 1}` : 'Borrar punto';
+  }
+  const undoBtn = $('#draw-undo');
+  if (undoBtn) undoBtn.disabled = D.undo.length === 0;
+  const clearBtn = $('#draw-clear');
+  if (clearBtn) clearBtn.disabled = D.points.length === 0;
+
+  let hint;
+  if (!pointsMode) {
+    hint = D.points.length
+      ? 'Dibuja otra vez para reemplazar la ruta. Con dos dedos mueves y acercas el mapa.'
+      : 'Dibuja la ruta con un dedo, de un solo trazo.';
+  } else if (D.insertAfter != null) {
+    hint = 'Toca el mapa donde quieres meter el punto.';
+  } else if (!D.points.length) {
+    hint = 'Toca el mapa para marcar el inicio.';
+  } else if (sel) {
+    hint = 'Arrastra el punto para moverlo, o toca otro punto para elegirlo.';
+  } else {
+    hint = 'Toca el mapa para agregar el siguiente punto. Arrastra el mapa para moverte.';
+  }
+  setText('draw-hint', hint);
+
+  const stats = $('#draw-stats');
+  if (stats) {
+    if (D.points.length < 2) {
+      stats.textContent =
+        D.points.length === 1
+          ? 'Marca al menos un punto más para unir la ruta.'
+          : 'Marca al menos 2 puntos (o dibuja con el dedo) para armar la ruta.';
+    } else {
+      const len = pathLengthM(D.points);
+      let curves = null;
+      try {
+        const det = len >= 30 ? detectNotes(D.points) : null;
+        if (det) curves = det.notes.filter((n) => n.type === 'curve').length;
+      } catch {
+        curves = null;
+      }
+      stats.textContent = `Ruta: ${fmtKm(len)} · ${D.points.length} puntos${curves != null ? ` · ${curves} ${curves === 1 ? 'curva' : 'curvas'}` : ''}`;
+    }
+  }
+}
+
+function drawSnapshot() {
+  const D = state.draw;
+  if (!D) return;
+  D.undo.push({ points: D.points.map((p) => ({ ...p })), selected: D.selected, insertAfter: D.insertAfter });
+  if (D.undo.length > 40) D.undo.shift();
+}
+
+function onDrawTap(ll, hit) {
+  const D = state.draw;
+  if (!D) return;
+  hideBox('draw-error');
+  if (D.mode !== 'points') return;
+  if (hit >= 0 && hit < D.points.length) {
+    D.selected = D.selected === hit ? -1 : hit;
+    D.insertAfter = null;
+    refreshDraw();
+    return;
+  }
+  drawSnapshot();
+  const p = { lat: +ll.lat.toFixed(6), lon: +ll.lon.toFixed(6) };
+  if (D.insertAfter != null && D.insertAfter >= 0 && D.insertAfter < D.points.length) {
+    D.points.splice(D.insertAfter + 1, 0, p);
+    D.selected = D.insertAfter + 1;
+    D.insertAfter = null;
+  } else {
+    D.points.push(p);
+    D.selected = D.points.length - 1;
+  }
+  refreshDraw();
+}
+
+function onDrawMarkerGrab(i) {
+  const D = state.draw;
+  if (!D || !D.points[i]) return;
+  D.insertAfter = null;
+  D.selected = i;
+  drawSnapshot();
+  if (state.drawMap) state.drawMap.setSelected(i);
+}
+
+function onDrawMarkerDrag(i, ll) {
+  const D = state.draw;
+  if (!D || !D.points[i]) return;
+  D.points[i] = { lat: +ll.lat.toFixed(6), lon: +ll.lon.toFixed(6) };
+  refreshDraw();
+}
+
+function onDrawMarkerDrop() {
+  refreshDraw();
+}
+
+function onDrawStroke(pts) {
+  const D = state.draw;
+  if (!D) return;
+  if (!pts || pts.length < 2) return;
+  drawSnapshot();
+  D.points = pts.map((p) => ({ lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) }));
+  D.selected = -1;
+  D.insertAfter = null;
+  hideBox('draw-error');
+  refreshDraw();
+}
+
+function setDrawMode(mode) {
+  const D = state.draw;
+  if (!D) return;
+  D.mode = mode === 'finger' ? 'finger' : 'points';
+  D.insertAfter = null;
+  D.selected = -1;
+  hideBox('draw-error');
+  refreshDraw();
+}
+
+function toggleDrawInsert() {
+  const D = state.draw;
+  if (!D) return;
+  if (D.insertAfter != null) {
+    D.insertAfter = null;
+  } else if (D.selected >= 0 && D.selected < D.points.length) {
+    D.insertAfter = D.selected;
+    D.selected = -1;
+  }
+  refreshDraw();
+}
+
+function deleteDrawPoint() {
+  const D = state.draw;
+  if (!D || D.selected < 0 || D.selected >= D.points.length) return;
+  drawSnapshot();
+  D.points.splice(D.selected, 1);
+  D.selected = -1;
+  D.insertAfter = null;
+  refreshDraw();
+}
+
+function drawUndo() {
+  const D = state.draw;
+  if (!D || !D.undo.length) return;
+  const s = D.undo.pop();
+  D.points = s.points;
+  D.selected = s.selected;
+  D.insertAfter = s.insertAfter;
+  hideBox('draw-error');
+  refreshDraw();
+}
+
+function clearDraw() {
+  const D = state.draw;
+  if (!D || !D.points.length) return;
+  drawSnapshot();
+  D.points = [];
+  D.selected = -1;
+  D.insertAfter = null;
+  refreshDraw();
+}
+
+function sameNotes(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y || x.type !== y.type) return false;
+    if (x.type === 'curve' && (x.dir !== y.dir || x.grade !== y.grade)) return false;
+    if (Math.abs((x.startS || 0) - (y.startS || 0)) > 60) return false;
+  }
+  return true;
+}
+
+function saveDrawnRoute() {
+  const D = state.draw;
+  if (!D) return;
+  hideBox('draw-error');
+  const input = $('#draw-name');
+  const name = ((input ? input.value : D.name) || '').trim().slice(0, 40) || `Ruta dibujada ${state.stages.length + 1}`;
+  if (D.points.length < 2) {
+    showBox('draw-error', {
+      title: 'Falta la ruta',
+      html: '<p>Marca al menos 2 puntos en el mapa (o dibuja con el dedo) para poder guardar.</p>',
+    });
+    return;
+  }
+  const len = pathLengthM(D.points);
+  if (len < 60) {
+    showBox('draw-error', {
+      title: 'La ruta quedó muy corta',
+      html: `<p>Mide ${fmtMeters(len)}. Para que sirva, que tenga al menos 100 metros.</p>`,
+    });
+    return;
+  }
+  let det = null;
+  try {
+    det = detectNotes(D.points);
+  } catch {
+    det = null;
+  }
+  if (!det) {
+    showBox('draw-error', {
+      title: 'No se pudo leer la ruta',
+      html: '<p>Los puntos están muy juntos o repetidos. Borra algunos y vuelve a intentar.</p>',
+    });
+    return;
+  }
+  const existing = D.stageId ? getStage(D.stageId) : null;
+  const keepRefs = existing && sameNotes(existing.notes, det.notes);
+  const now = Date.now();
+  const stage = {
+    id: existing ? existing.id : newId(),
+    name,
+    createdAt: existing ? existing.createdAt : now,
+    source: 'drawn',
+    editedAt: now,
+    points: D.points.map((p) => ({ lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) })),
+    lengthM: Math.round(det.lengthM * 10) / 10,
+    notes: det.notes,
+    refs: keepRefs ? existing.refs || det.notes.map(() => null) : det.notes.map(() => null),
+    lastRun: existing ? existing.lastRun || null : null,
+    bestRun: existing ? existing.bestRun || null : null,
+  };
+  let saved = store.available();
+  if (saved) {
+    if (existing) {
+      saved = persistStageUpdate(stage);
+    } else {
+      state.stages = [stage, ...state.stages];
+      saved = store.saveStages(state.stages);
+      if (!saved) state.stages = state.stages.filter((s) => s.id !== stage.id);
+    }
+  }
+  state.draw = null;
+  if (state.drawMap) state.drawMap.setRoute([]);
+  state.recordResult = { stage, saved };
+  go('record-done', { replace: true });
+}
+
+// ---------------------------------------------------------------------------
+// Mapa sin conexión (descargar y borrar)
+// ---------------------------------------------------------------------------
+
+function openOffline(stageId) {
+  state.offlineStageId = stageId;
+  state.offlineFlash = null;
+  go('offline');
+}
+
+/** Quita el mapa descargado de un tramo (sin tocar las piezas de otros tramos). */
+function removePackOf(stageId) {
+  const meta = packStore.get(stageId);
+  if (!meta) return;
+  const others = packStore.urlsInUse(stageId);
+  packStore.remove(stageId);
+  const stale = (meta.urls || []).filter((u) => !others.has(u));
+  deletePackTiles(stale).catch(() => {});
+}
+
+function renderOffline() {
+  const stage = getStage(state.offlineStageId);
+  if (!stage) {
+    goHome();
+    return;
+  }
+  const plan = planPack(stage.points || []);
+  const meta = packStore.get(stage.id);
+  const dl = state.offlineDl;
+  const sig = plan.ok ? packSignature(plan.tiles) : null;
+  const complete = !!(plan.ok && meta && meta.sig === sig);
+  setText('off-name', stage.name);
+
+  const progWrap = $('#off-progress-wrap');
+  const btn = $('#btn-off-download');
+  const delBtn = $('#btn-off-delete');
+  const ruleEl = $('#off-rule');
+  const stateEl = $('#off-state');
+  const sizeEl = $('#off-size');
+  const explEl = $('#off-explain');
+  if (!state.offlineFlash && !dl) hideBox('off-error');
+
+  if (dl) {
+    stateEl.textContent = 'Descargando el mapa de tu tramo…';
+    sizeEl.textContent = `Esta zona ocupa unos ${fmtMB(plan.estBytes)}`;
+    explEl.textContent = 'Se descargan las piezas de a una, despacio, para cuidar el servidor del mapa. Si cancelas, se borra lo que ya bajó.';
+    ruleEl.hidden = true;
+    progWrap.hidden = false;
+    setProgress($('#off-progress'), dl.done / Math.max(1, dl.total));
+    setText('off-progress-text', `${dl.done} de ${dl.total} piezas`);
+    btn.hidden = false;
+    btn.disabled = false;
+    btn.className = 'btn btn-danger-ghost btn-xl';
+    btn.textContent = 'Cancelar descarga';
+    delBtn.hidden = true;
+    return;
+  }
+
+  progWrap.hidden = true;
+  btn.className = 'btn btn-primary btn-xl';
+  btn.disabled = false;
+
+  if (!cacheApiOk()) {
+    stateEl.textContent = 'Este navegador no puede guardar mapas sin conexión';
+    sizeEl.textContent = '';
+    explEl.textContent = 'Abre Tramo en Safari (iPhone) o Chrome (Android) actualizado, y con conexión segura (https://). Así podrás descargar el mapa del tramo.';
+    ruleEl.hidden = true;
+    btn.hidden = true;
+    delBtn.hidden = !meta;
+    return;
+  }
+
+  if (!plan.ok) {
+    btn.hidden = true;
+    delBtn.hidden = !meta;
+    delBtn.className = 'btn btn-danger-ghost btn-xl';
+    delBtn.textContent = 'Borrar mapa descargado';
+    ruleEl.hidden = true;
+    sizeEl.textContent = '';
+    if (plan.reason === 'too-big') {
+      stateEl.textContent = 'Esta ruta es muy larga para el mapa sin conexión';
+      explEl.textContent = `Tu ruta mide ${fmtKm(stage.lengthM)}. Para cuidar el servidor gratuito del mapa, Tramo descarga solo zonas pequeñas: rutas de hasta unos 10 km. Si divides la ruta en tramos más cortos, cada uno se puede descargar.`;
+    } else {
+      stateEl.textContent = 'Esta ruta no tiene puntos suficientes';
+      explEl.textContent = 'Vuelve a dibujar o a grabar el tramo para poder descargar su mapa.';
+    }
+    return;
+  }
+
+  if (complete) {
+    stateEl.textContent = 'Mapa descargado';
+    sizeEl.textContent = `Ocupa ${fmtMB(meta.bytes)} en este celular`;
+    explEl.textContent =
+      'Ya puedes ver este mapa sin internet, también en modo avión: en el tramo, al grabar y en el copiloto. Si quieres liberar espacio, bórralo: el tramo y sus notas se quedan guardados.';
+    ruleEl.hidden = true;
+    btn.hidden = true;
+    delBtn.hidden = false;
+    delBtn.className = 'btn btn-danger-ghost btn-xl';
+    delBtn.textContent = 'Borrar mapa descargado';
+    if (state.offlineFlash === 'done') {
+      showBox('off-error', {
+        title: 'Mapa listo',
+        html: '<p>El mapa de tu tramo ya está guardado. Pruébalo activando el modo avión: en el tramo y en el copiloto se debe seguir viendo.</p>',
+        tone: 'ok',
+      });
+    }
+    return;
+  }
+
+  const online = navigator.onLine !== false;
+  stateEl.textContent = meta ? 'La ruta cambió. Actualiza el mapa descargado.' : 'Sin descargar';
+  sizeEl.textContent = `Esta zona ocupa unos ${fmtMB(plan.estBytes)}`;
+  explEl.textContent = `${plan.count} ${plan.count === 1 ? 'pieza' : 'piezas'} de mapa${plan.reduced ? ' (la ruta es larga, así que va con menos detalle)' : ''}, con unos ${PACK.padM} m a cada lado de la ruta.${meta ? ' El mapa anterior se reemplaza cuando termine la descarga.' : ''}`;
+  ruleEl.hidden = false;
+  btn.hidden = false;
+  btn.textContent = meta ? 'Actualizar mapa descargado' : 'Descargar mapa';
+  btn.disabled = !online;
+  delBtn.hidden = !meta;
+  delBtn.className = 'btn btn-danger-ghost btn-xl';
+  delBtn.textContent = 'Borrar mapa descargado';
+  if (!online) {
+    showBox('off-error', {
+      title: 'Estás sin internet',
+      html: '<p>Para descargar el mapa necesitas conexión. Cuando la tengas, toca «Descargar mapa» otra vez.</p>',
+      tone: 'warn',
+    });
+  } else if (state.offlineFlash === 'cancelled') {
+    showBox('off-error', {
+      title: 'Descarga cancelada',
+      html: '<p>No se guardó el mapa nuevo. Puedes intentarlo cuando quieras.</p>',
+      tone: 'warn',
+    });
+  }
+}
+
+async function startOfflineDownload() {
+  // Si ya hay una descarga en curso, el botón la cancela.
+  if (state.offlineDl) {
+    state.offlineDl.cancel = true;
+    return;
+  }
+  const stage = getStage(state.offlineStageId);
+  if (!stage) return;
+  const plan = planPack(stage.points || []);
+  if (!plan.ok || !cacheApiOk()) {
+    renderOffline();
+    return;
+  }
+  if (navigator.onLine === false) {
+    renderOffline();
+    return;
+  }
+  hideBox('off-error');
+  state.offlineFlash = null;
+  const meta = packStore.get(stage.id);
+  const oldUrls = meta && Array.isArray(meta.urls) ? meta.urls : [];
+  const dl = { cancel: false, done: 0, total: plan.tiles.length, bytes: 0, saved: [] };
+  state.offlineDl = dl;
+  renderOffline();
+  // Si el navegador puede, se le pide que no borre estos datos.
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch {
+    /* nada */
+  }
+
+  let failed = 0;
+  try {
+    for (let i = 0; i < plan.tiles.length; i++) {
+      if (dl.cancel) break;
+      const t = plan.tiles[i];
+      const url = tileUrl(t.z, t.x, t.y);
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok && !dl.cancel; attempt++) {
+        try {
+          const blob = await downloadTileBlob(url);
+          await savePackTile(url, blob);
+          dl.bytes += blob.size;
+          dl.saved.push(url);
+          ok = true;
+        } catch {
+          if (attempt === 0) await sleep(350);
+        }
+      }
+      if (!ok) failed++;
+      dl.done = i + 1;
+      if (!dl.cancel) {
+        renderOffline();
+        await sleep(45); // pausa corta entre piezas: de a una, sin atropellar el servidor
+      }
+    }
+  } catch {
+    failed = Math.max(failed, 1);
+  }
+  state.offlineDl = null;
+  const newSig = packSignature(plan.tiles);
+  const oldSig = meta ? meta.sig : null;
+
+  if (dl.cancel) {
+    const oldSet = new Set(oldUrls);
+    const extra = dl.saved.filter((u) => !oldSet.has(u));
+    try {
+      await deletePackTiles(extra);
+    } catch {
+      /* nada */
+    }
+    state.offlineFlash = 'cancelled';
+    renderOffline();
+    return;
+  }
+
+  if (failed > 0 || dl.saved.length < plan.tiles.length) {
+    // No se guarda un mapa a medias.
+    const oldSet = new Set(oldUrls);
+    const extra = dl.saved.filter((u) => !oldSet.has(u));
+    try {
+      await deletePackTiles(extra);
+    } catch {
+      /* nada */
+    }
+    state.offlineFlash = null;
+    renderOffline();
+    showBox('off-error', {
+      title: 'No se pudo descargar todo el mapa',
+      html: '<p>Revisa tu conexión a internet e intenta otra vez. No se guardó un mapa incompleto.</p>',
+    });
+    return;
+  }
+
+  const urls = plan.tiles.map((t) => tileUrl(t.z, t.x, t.y));
+  const newSet = new Set(urls);
+  const others = packStore.urlsInUse(stage.id);
+  packStore.set(stage.id, {
+    urls,
+    bytes: dl.bytes,
+    count: urls.length,
+    createdAt: Date.now(),
+    sig: newSig,
+    zooms: plan.zooms,
+  });
+  if (oldSig !== newSig) {
+    const stale = oldUrls.filter((u) => !newSet.has(u) && !others.has(u));
+    try {
+      await deletePackTiles(stale);
+    } catch {
+      /* nada */
+    }
+  }
+  state.offlineFlash = 'done';
+  renderOffline();
+}
+
+function deleteOfflineMap() {
+  const stage = getStage(state.offlineStageId);
+  if (!stage) return;
+  const meta = packStore.get(stage.id);
+  if (!meta) return;
+  showModal({
+    title: 'Borrar mapa descargado',
+    body: `<p>¿Borrar el mapa descargado de «${esc(stage.name)}»?</p><p>Se liberan unos ${fmtMB(meta.bytes)}. La ruta y las notas se quedan guardadas; solo se borra el mapa.</p>`,
+    actions: [
+      {
+        label: 'Sí, borrar',
+        kind: 'danger',
+        onClick() {
+          removePackOf(stage.id);
+          state.offlineFlash = null;
+          renderOffline();
+          return true;
+        },
+      },
+      { label: 'Cancelar', kind: 'secondary' },
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Ajustes
 // ---------------------------------------------------------------------------
 
@@ -1440,12 +2113,16 @@ function tick() {
 const RENDER = {
   home: renderHome,
   'record-prep': renderRecordPrep,
+  'record-run': renderRecordRun,
   'record-done': renderRecordDone,
   stage: renderStage,
   'copilot-prep': renderCopilotPrep,
+  'copilot-run': renderCopilotRun,
   'copilot-done': renderCopilotDone,
   'tele-prep': renderTelePrep,
   'tele-done': renderTeleDone,
+  draw: renderDraw,
+  offline: renderOffline,
 };
 
 // ---------------------------------------------------------------------------
@@ -1486,6 +2163,28 @@ function bindEvents() {
   $('#btn-sd-tele').addEventListener('click', () => openTelePrep(state.stageId));
   $('#btn-sd-rename').addEventListener('click', renameCurrentStage);
   $('#btn-sd-delete').addEventListener('click', deleteCurrentStage);
+  $('#btn-sd-edit').addEventListener('click', () => {
+    const st = getStage(state.stageId);
+    if (st && st.source === 'drawn') openDrawEditor(st.id);
+  });
+  $('#btn-sd-offline').addEventListener('click', () => openOffline(state.stageId));
+
+  // Dibujar ruta.
+  $('#btn-go-draw').addEventListener('click', () => openDrawEditor(null));
+  $('#draw-name').addEventListener('input', (e) => {
+    if (state.draw) state.draw.name = e.target.value;
+  });
+  $('#draw-mode-points').addEventListener('click', () => setDrawMode('points'));
+  $('#draw-mode-finger').addEventListener('click', () => setDrawMode('finger'));
+  $('#draw-insert').addEventListener('click', toggleDrawInsert);
+  $('#draw-delete').addEventListener('click', deleteDrawPoint);
+  $('#draw-undo').addEventListener('click', drawUndo);
+  $('#draw-clear').addEventListener('click', clearDraw);
+  $('#draw-save').addEventListener('click', saveDrawnRoute);
+
+  // Mapa sin conexión.
+  $('#btn-off-download').addEventListener('click', startOfflineDownload);
+  $('#btn-off-delete').addEventListener('click', deleteOfflineMap);
 
   // Copiloto.
   $('#btn-cp-test').addEventListener('click', () => {
@@ -1513,13 +2212,15 @@ function bindEvents() {
   $('#btn-td-again').addEventListener('click', () => go('tele-prep'));
   $('#btn-td-home').addEventListener('click', goHome);
 
-  // Redibujar el trazo al girar o cambiar de tamaño.
+  // Ajustar los mapas al girar o cambiar de tamaño.
   let resizeRaf = 0;
   window.addEventListener('resize', () => {
-    if (!state.record || resizeRaf) return;
+    if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = 0;
-      if (state.record) drawTrace(state.record);
+      for (const m of [state.drawMap, state.stageMap, state.recMap, state.copilotMap]) {
+        if (m) m.resize();
+      }
     });
   });
 

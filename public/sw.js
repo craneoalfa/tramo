@@ -1,5 +1,5 @@
 // Service worker de Tramo: guarda la app en el celular para abrirla sin internet.
-const CACHE = 'tramo-v1';
+const CACHE = 'tramo-v2';
 const SHELL = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const SHELL = [
   './js/recorder.js',
   './js/copilot.js',
   './js/telemetry.js',
+  './js/tiles.js',
+  './js/map.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
