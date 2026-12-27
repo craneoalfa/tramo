@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tramo — copiloto de rally y telemetría</title>
+  <meta name="description" content="Tramo: copiloto de rally por voz y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G. Funciona sin internet.">
+  <meta name="theme-color" content="#070a0f">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tramo">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Íconos reutilizables -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-left" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M70 90 V48 Q70 24 46 24 H30"/><path d="M40 6 L16 24 L40 42"/></g></symbol>
+    <symbol id="i-right" viewBox="0 0 100 100"><g transform="translate(100 0) scale(-1 1)" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M70 90 V48 Q70 24 46 24 H30"/><path d="M40 6 L16 24 L40 42"/></g></symbol>
+    <symbol id="i-straight" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M50 90 V24"/><path d="M26 48 L50 20 L74 48"/></g></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></g></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 L22 20 H2 Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h12l-2.5 4 2.5 4H5"/></g></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></symbol>
+  </svg>
+
+  <div id="app">
+
+    <!-- ============ INICIO ============ -->
+    <section class="screen" id="s-home" aria-label="Inicio">
+      <header class="home-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#ffc83d"/><path d="M14 52 V34 Q14 16 32 16 H40" fill="none" stroke="#15110a" stroke-width="8" stroke-linecap="round"/><path d="M36 6 L50 16 L36 26" fill="none" stroke="#15110a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <h1 class="brand-name">Tramo</h1>
+            <p class="brand-tag">Tu copiloto de rally</p>
+          </div>
+        </div>
+        <button class="icon-btn" id="btn-settings" aria-label="Ajustes" title="Ajustes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"/></svg>
+        </button>
+      </header>
+
+      <div class="stack">
+        <div class="card safety-card">
+          <svg class="safety-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>
+          <p><strong>Tú mandas.</strong> Tramo te ayuda a leer el camino, pero no reemplaza tus ojos. Nada de tocar la pantalla manejando: toca antes de arrancar y después de parar.</p>
+        </div>
+
+        <div class="card mode-card">
+          <div class="mode-head">
+            <span class="badge badge-amber">Modo copiloto</span>
+            <h2>Graba una vez. Corre con voz.</h2>
+          </div>
+          <p class="muted">Graba el recorrido y Tramo detecta las curvas. En la segunda pasada te las canta por voz: «izquierda 3 en 80 metros», «ahora».</p>
+          <button class="btn btn-primary btn-xl" id="btn-go-record">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg>
+            Grabar un tramo
+          </button>
+        </div>
+
+        <div class="section-head">
+          <h2>Tus tramos</h2>
+          <span class="muted small" id="stages-count"></span>
+        </div>
+        <div id="stages-list" class="stage-list"></div>
+
+        <div class="card mode-card">
+          <div class="mode-head">
+            <span class="badge badge-cyan">Modo telemetría</span>
+            <h2>Velocidad, fuerzas G y frenadas.</h2>
+          </div>
+          <p class="muted">Mide tu pasada y al final te da el resumen. Si eliges un tramo, compara tu velocidad en cada curva con la vez anterior.</p>
+          <button class="btn btn-cyan btn-xl" id="btn-go-telemetry">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>
+            Iniciar telemetría
+          </button>
+        </div>
+
+        <div class="card mode-card">
+          <div class="mode-head">
+            <span class="badge badge-cyan">Ruta dibujada</span>
+            <h2>Dibuja la ruta sin manejar.</h2>
+          </div>
+          <p class="muted">Marca puntos en el mapa o dibuja el recorrido con el dedo. Tramo saca las curvas igual que con un tramo grabado, y después lo puedes correr con el copiloto por voz.</p>
+          <button class="btn btn-secondary btn-xl" id="btn-go-draw">Dibujar una ruta</button>
+        </div>
+
+        <details class="card howto">
+          <summary>¿Cómo funciona Tramo?</summary>
+          <ol>
+            <li><strong>Graba un tramo.</strong> Maneja el recorrido una vez con la app grabando. Tramo guarda un punto cada 5 metros y saca las curvas.</li>
+            <li><strong>O dibuja la ruta.</strong> Marca puntos en el mapa o dibuja el recorrido con el dedo, antes de manejar. Tramo saca las curvas y lo puedes correr con el copiloto.</li>
+            <li><strong>Córrelo con copiloto.</strong> En la segunda pasada te avisa cada curva por voz. La primera vez guarda tu velocidad; desde la siguiente te avisa si vas muy rápido.</li>
+            <li><strong>Activa la telemetría.</strong> Mira velocidad y fuerzas G en grande, y al final tu tiempo, velocidad máxima, promedio, frenadas fuertes y curvas.</li>
+            <li><strong>Sin internet.</strong> Los tramos quedan guardados en este celular. Descarga el mapa del tramo y se verá también en modo avión.</li>
+          </ol>
+          <p class="hint">Las notas son una ayuda: 1 es la curva más cerrada y 6 la más suave. «Recto» marca los tramos largos sin curva. Ojo con curvas que cierran más de lo que parecía o con el piso mojado.</p>
+        </details>
+
+        <p class="fineprint">Tramo 1.0 · Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
+      </div>
+    </section>
+
+    <!-- ============ GRABAR: PREPARACIÓN ============ -->
+    <section class="screen" id="s-record-prep" aria-label="Grabar un tramo">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Grabar un tramo</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card">
+          <label class="field-label" for="rec-name">Nombre del tramo</label>
+          <input id="rec-name" class="input" type="text" maxlength="40" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Tramo sin nombre">
+          <p class="hint">Por ejemplo: «Ruta a la finca» o «Vuelta al parque».</p>
+        </div>
+        <div class="card">
+          <h2>Antes de arrancar</h2>
+          <ul class="checklist">
+            <li>Maneja el recorrido una vez, sin afán. Tramo guarda un punto cada 5 metros y detecta las curvas solo.</li>
+            <li>Deja el celular fijo en un soporte y con batería.</li>
+            <li>Activa la ubicación (GPS) del celular.</li>
+            <li>Toca «Empezar a grabar» antes de arrancar. No toques la pantalla mientras manejas.</li>
+          </ul>
+        </div>
+        <div class="alert-box" id="rec-prep-error" role="alert" hidden></div>
+        <button class="btn btn-primary btn-xl" id="btn-rec-start">Empezar a grabar</button>
+        <p class="fineprint center">Al tocar, el navegador te va a pedir permiso de ubicación. Elige «Permitir».</p>
+      </div>
+    </section>
+
+    <!-- ============ GRABAR: EN MARCHA ============ -->
+    <section class="screen screen-run" id="s-record-run" aria-label="Grabando">
+      <header class="run-top">
+        <span class="rec-pill pill-amber"><span class="dot dot-rec"></span> GRABANDO</span>
+        <span class="run-top-name" id="rec-run-name"></span>
+        <span class="gps-pill" id="rec-gps">Buscando GPS…</span>
+      </header>
+      <div class="run-main record-main">
+        <div class="rec-left">
+          <div class="mega" id="rec-dist">0 m</div>
+          <div class="mega-label">recorrido</div>
+          <div class="stat-row">
+            <div class="stat"><span class="stat-val" id="rec-time">0:00</span><span class="stat-lab">tiempo</span></div>
+            <div class="stat"><span class="stat-val" id="rec-speed">0</span><span class="stat-lab">km/h</span></div>
+            <div class="stat"><span class="stat-val" id="rec-curves">0</span><span class="stat-lab">curvas vistas</span></div>
+          </div>
+        </div>
+        <div class="trace-wrap map-box">
+          <canvas id="rec-canvas" class="map-canvas" aria-hidden="true"></canvas>
+          <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap</span>
+        </div>
+        <div class="run-alert" id="rec-alert" role="alert" hidden><span id="rec-alert-text"></span></div>
+      </div>
+      <footer class="run-foot">
+        <button class="btn btn-danger btn-xl" id="btn-rec-stop">Terminar y guardar</button>
+      </footer>
+    </section>
+
+    <!-- ============ GRABAR: LISTO ============ -->
+    <section class="screen" id="s-record-done" aria-label="Tramo guardado">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Guardado</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge" id="rd-badge">Listo</span>
+          <h2 id="rd-name">—</h2>
+          <p class="muted" id="rd-meta">—</p>
+        </div>
+        <div class="alert-box" id="rd-warning" role="alert" hidden></div>
+        <div class="tiles tiles-3">
+          <div class="tile"><span class="tile-val" id="rd-dist">—</span><span class="tile-lab">distancia</span></div>
+          <div class="tile"><span class="tile-val" id="rd-curves">—</span><span class="tile-lab">curvas</span></div>
+          <div class="tile"><span class="tile-val" id="rd-notes">—</span><span class="tile-lab">notas</span></div>
+        </div>
+        <div class="card">
+          <h2>Notas que detectó Tramo</h2>
+          <ol class="notes-list" id="rd-notes-list"></ol>
+          <p class="hint">1 = cerrada, 6 = suave. Revisa que las curvas tengan sentido antes de correrlo; si algo no te cuadra, vuelve a grabar o a dibujar el tramo.</p>
+        </div>
+        <button class="btn btn-primary btn-xl" id="btn-rd-run">Correr con copiloto</button>
+        <button class="btn btn-secondary btn-xl" id="btn-rd-home">Volver al inicio</button>
+      </div>
+    </section>
+
+    <!-- ============ DETALLE DEL TRAMO ============ -->
+    <section class="screen" id="s-stage" aria-label="Detalle del tramo">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Tramo</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-amber" id="sd-badge">Tramo grabado</span>
+          <h2 id="sd-name">—</h2>
+          <p class="muted" id="sd-meta">—</p>
+        </div>
+        <div class="map-box stage-map">
+          <canvas id="sd-canvas" class="map-canvas" aria-hidden="true"></canvas>
+          <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)</span>
+        </div>
+        <div class="card" id="sd-last" hidden>
+          <h2>Tu última pasada</h2>
+          <p class="big-line" id="sd-last-body">—</p>
+          <p class="hint" id="sd-last-hint"></p>
+        </div>
+        <button class="btn btn-primary btn-xl" id="btn-sd-copilot">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg>
+          Correr con copiloto
+        </button>
+        <button class="btn btn-secondary btn-xl" id="btn-sd-tele">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>
+          Telemetría con este tramo
+        </button>
+        <div class="card">
+          <h2>Mapa sin internet</h2>
+          <p class="hint" id="sd-offline-info">—</p>
+          <button class="btn btn-secondary btn-xl" id="btn-sd-offline" type="button">Descargar mapa del tramo</button>
+          <button class="btn btn-secondary btn-xl" id="btn-sd-edit" type="button" hidden>Editar ruta dibujada</button>
+        </div>
+        <div class="card">
+          <h2>Notas del tramo</h2>
+          <ol class="notes-list" id="sd-notes"></ol>
+          <p class="hint">1 = cerrada, 6 = suave. La velocidad de la derecha es con la que pasaste esa curva la última vez.</p>
+        </div>
+        <div class="row-btns">
+          <button class="btn btn-secondary" id="btn-sd-rename">Cambiar nombre</button>
+          <button class="btn btn-danger-ghost" id="btn-sd-delete">Borrar tramo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ COPILOTO: PREPARACIÓN ============ -->
+    <section class="screen" id="s-copilot-prep" aria-label="Copiloto">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Copiloto</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-amber">Modo copiloto</span>
+          <h2 id="cp-prep-name">—</h2>
+          <p class="muted" id="cp-prep-meta">—</p>
+          <p class="hint" id="cp-prep-last"></p>
+        </div>
+        <div class="card">
+          <h2>Así te va a hablar</h2>
+          <div class="voice-demo">
+            <p>«Izquierda 3 en 80 metros»</p>
+            <p class="muted">…y cuando llegas:</p>
+            <p>«Ahora»</p>
+          </div>
+          <p class="hint">«Recto en 90 metros» avisa los tramos largos sin curva. Si ya corriste este tramo, también te avisa: «muy rápido para la izquierda 3, frena» cuando llegas más rápido que la vez anterior.</p>
+          <button class="btn btn-secondary btn-sm" id="btn-cp-test">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg>
+            Probar la voz
+          </button>
+        </div>
+        <div class="card">
+          <h2>Antes de arrancar</h2>
+          <ul class="checklist">
+            <li>Arranca desde el mismo punto donde grabaste el tramo.</li>
+            <li>Sube el volumen del celular y deja la pantalla encendida (la app lo intenta por ti).</li>
+            <li>Toca «Empezar a correr» antes de arrancar. No toques la pantalla mientras manejas.</li>
+            <li>Si te sales de la ruta, la app te dice «fuera de ruta». Vuelve al recorrido grabado.</li>
+          </ul>
+        </div>
+        <div class="alert-box" id="cp-prep-error" role="alert" hidden></div>
+        <button class="btn btn-primary btn-xl" id="btn-cp-start">Empezar a correr</button>
+        <p class="fineprint center">Al tocar, el navegador te va a pedir permiso de ubicación. Elige «Permitir».</p>
+      </div>
+    </section>
+
+    <!-- ============ COPILOTO: EN MARCHA ============ -->
+    <section class="screen screen-run" id="s-copilot-run" aria-label="Copiloto en marcha">
+      <header class="run-top">
+        <span class="rec-pill pill-amber"><span class="dot dot-live"></span> COPILOTO</span>
+        <span class="run-top-name" id="cp-run-name"></span>
+        <span class="gps-pill" id="cp-gps">Buscando GPS…</span>
+      </header>
+      <div class="run-main copilot-main">
+        <section class="next-card" id="cp-next-card" aria-live="polite">
+          <div class="next-state" id="cp-state">SIGUIENTE</div>
+          <div class="next-row">
+            <span class="next-arrow" id="cp-arrow"><svg viewBox="0 0 100 100"><use href="#i-straight"/></svg></span>
+            <span class="next-note" id="cp-note">—</span>
+          </div>
+          <div class="next-dist" id="cp-dist">—</div>
+        </section>
+        <section class="cp-side">
+          <div class="cp-speed"><span id="cp-speed">0</span><small>km/h</small></div>
+          <div class="cp-meta">
+            <span id="cp-elapsed">0:00</span>
+            <span id="cp-remain">—</span>
+          </div>
+        </section>
+        <div class="cp-map map-box">
+          <canvas id="cp-canvas" class="map-canvas" aria-hidden="true"></canvas>
+          <span class="map-attr">© OpenStreetMap · OpenTopoMap</span>
+        </div>
+        <div class="run-alert" id="cp-alert" role="alert" hidden><span id="cp-alert-text">¡Muy rápido! Frena</span></div>
+      </div>
+      <footer class="run-foot">
+        <div class="progress" aria-hidden="true"><span id="cp-progress"></span></div>
+        <button class="btn btn-danger" id="btn-cp-stop">Terminar</button>
+      </footer>
+    </section>
+
+    <!-- ============ COPILOTO: RESUMEN ============ -->
+    <section class="screen" id="s-copilot-done" aria-label="Resumen del copiloto">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1 id="cd-heading">Meta</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-green" id="cd-badge">Meta</span>
+          <h2 id="cd-title">—</h2>
+          <p class="muted" id="cd-sub">—</p>
+        </div>
+        <div class="tiles tiles-4">
+          <div class="tile"><span class="tile-val" id="cd-time">—</span><span class="tile-lab">tiempo</span></div>
+          <div class="tile"><span class="tile-val" id="cd-max">—</span><span class="tile-lab">vel. máxima</span></div>
+          <div class="tile"><span class="tile-val" id="cd-avg">—</span><span class="tile-lab">vel. promedio</span></div>
+          <div class="tile"><span class="tile-val" id="cd-curves">—</span><span class="tile-lab">curvas pasadas</span></div>
+        </div>
+        <div class="card"><p class="big-line" id="cd-note">—</p></div>
+        <button class="btn btn-primary btn-xl" id="btn-cd-again">Repetir el tramo</button>
+        <button class="btn btn-secondary btn-xl" id="btn-cd-home">Volver al inicio</button>
+      </div>
+    </section>
+
+    <!-- ============ TELEMETRÍA: PREPARACIÓN ============ -->
+    <section class="screen" id="s-tele-prep" aria-label="Telemetría">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Telemetría</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card">
+          <h2>¿En qué tramo vas a medir?</h2>
+          <div class="chips" id="tele-chips" role="group" aria-label="Elige un tramo"></div>
+          <p class="hint" id="tele-expl">Sin tramo: mide velocidad, fuerzas G, aceleraciones y frenadas, y cuenta las curvas al final. Si eliges un tramo, además te avisa si llegas muy rápido a una curva y compara tu velocidad con la pasada anterior.</p>
+        </div>
+        <div class="card">
+          <h2>Qué vas a ver</h2>
+          <ul class="checklist">
+            <li><strong>Velocidad</strong> en grande, para leer de reojo.</li>
+            <li><strong>Fuerzas G</strong> con el acelerómetro del celular.</li>
+            <li><strong>Aceleradas y frenadas fuertes</strong>, con aviso por voz en las frenadas.</li>
+            <li>Al terminar: tiempo total, velocidad máxima, promedio, frenadas fuertes y curvas.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>Antes de arrancar</h2>
+          <ul class="checklist">
+            <li>Pon el celular firme en un soporte, con la pantalla hacia ti.</li>
+            <li>Toca «Empezar telemetría» antes de arrancar. No toques la pantalla mientras manejas.</li>
+            <li>El navegador te va a pedir permiso de ubicación y de movimiento. Acepta los dos.</li>
+          </ul>
+        </div>
+        <div class="alert-box" id="tele-prep-error" role="alert" hidden></div>
+        <button class="btn btn-cyan btn-xl" id="btn-tele-start">Empezar telemetría</button>
+      </div>
+    </section>
+
+    <!-- ============ TELEMETRÍA: EN MARCHA ============ -->
+    <section class="screen screen-run" id="s-tele-run" aria-label="Telemetría en marcha">
+      <header class="run-top">
+        <span class="rec-pill pill-cyan"><span class="dot dot-live-cyan"></span> TELEMETRÍA</span>
+        <span class="run-top-name" id="tl-run-name"></span>
+        <span class="gps-pill" id="tl-gps">Buscando GPS…</span>
+      </header>
+      <div class="run-main tele-main">
+        <section class="tele-speed">
+          <div class="mega mega-speed" id="tl-speed">0</div>
+          <div class="mega-label">km/h</div>
+        </section>
+        <section class="tele-side">
+          <div class="g-card">
+            <div class="g-top">
+              <span class="g-val" id="tl-g">0.0</span><span class="g-unit">G</span>
+              <span class="g-tag" id="tl-g-tag">acelerómetro</span>
+            </div>
+            <div class="g-bar" aria-hidden="true"><span id="tl-g-bar"></span></div>
+            <button class="chip-warn" id="tl-motion-help" hidden>Sin acelerómetro · ver cómo activarlo</button>
+          </div>
+          <div class="tele-stats">
+            <div class="stat"><span class="stat-val" id="tl-time">0:00</span><span class="stat-lab">tiempo</span></div>
+            <div class="stat"><span class="stat-val" id="tl-brakes">0</span><span class="stat-lab">frenadas fuertes</span></div>
+            <div class="stat" id="tl-next-wrap" hidden><span class="stat-val" id="tl-next">—</span><span class="stat-lab" id="tl-next-lab">siguiente</span></div>
+          </div>
+        </section>
+        <div class="run-alert" id="tl-alert" role="alert" hidden><span id="tl-alert-text"></span></div>
+      </div>
+      <footer class="run-foot">
+        <div class="progress" aria-hidden="true"><span id="tl-progress"></span></div>
+        <button class="btn btn-danger" id="btn-tl-stop">Terminar</button>
+      </footer>
+    </section>
+
+    <!-- ============ TELEMETRÍA: RESUMEN ============ -->
+    <section class="screen" id="s-tele-done" aria-label="Resumen de telemetría">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Resumen</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-cyan">Telemetría</span>
+          <h2 id="td-title">—</h2>
+          <p class="muted" id="td-sub">—</p>
+        </div>
+        <div class="tiles tiles-3">
+          <div class="tile tile-hero"><span class="tile-val" id="td-time">—</span><span class="tile-lab">tiempo total</span></div>
+          <div class="tile tile-hero"><span class="tile-val" id="td-max">—</span><span class="tile-lab">vel. máxima</span></div>
+          <div class="tile tile-hero"><span class="tile-val" id="td-avg">—</span><span class="tile-lab">vel. promedio</span></div>
+          <div class="tile"><span class="tile-val" id="td-brakes">—</span><span class="tile-lab">frenadas fuertes</span></div>
+          <div class="tile"><span class="tile-val" id="td-curves">—</span><span class="tile-lab">curvas</span></div>
+          <div class="tile"><span class="tile-val" id="td-dist">—</span><span class="tile-lab">distancia</span></div>
+        </div>
+        <div class="card"><p class="big-line" id="td-extra">—</p></div>
+        <div class="card" id="td-curves-card" hidden>
+          <h2>Tus curvas</h2>
+          <p class="hint" id="td-curves-note"></p>
+          <ol class="notes-list" id="td-curves-list"></ol>
+        </div>
+        <button class="btn btn-cyan btn-xl" id="btn-td-again">Repetir</button>
+        <button class="btn btn-secondary btn-xl" id="btn-td-home">Volver al inicio</button>
+      </div>
+    </section>
+
+    <!-- ============ DIBUJAR RUTA ============ -->
+    <section class="screen" id="s-draw" aria-label="Dibujar una ruta">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1 id="draw-title">Dibujar ruta</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="draw-wrap">
+        <div class="map-box draw-map">
+          <canvas id="draw-canvas" class="map-canvas" aria-label="Mapa para dibujar la ruta"></canvas>
+          <div class="map-hint" id="draw-hint">Toca el mapa para marcar puntos</div>
+          <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)</span>
+        </div>
+        <div class="chips draw-modes" role="group" aria-label="Cómo dibujar">
+          <button class="chip" id="draw-mode-points" type="button" aria-pressed="true">Tocar puntos</button>
+          <button class="chip" id="draw-mode-finger" type="button" aria-pressed="false">Con el dedo</button>
+        </div>
+        <div class="draw-tools" id="draw-tools" role="group" aria-label="Editar puntos">
+          <button class="btn btn-secondary" id="draw-insert" type="button" aria-pressed="false">Meter punto al lado</button>
+          <button class="btn btn-secondary" id="draw-delete" type="button" disabled>Borrar punto</button>
+          <button class="btn btn-secondary" id="draw-undo" type="button" disabled>Deshacer</button>
+          <button class="btn btn-secondary" id="draw-clear" type="button" disabled>Borrar todo</button>
+        </div>
+        <p class="hint" id="draw-stats">Marca al menos 2 puntos.</p>
+        <div class="alert-box" id="draw-error" role="alert" hidden></div>
+        <div class="draw-save">
+          <label class="field-label" for="draw-name">Nombre de la ruta</label>
+          <input id="draw-name" class="input" type="text" maxlength="40" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Ruta sin nombre">
+          <p class="hint">Por ejemplo: «Vuelta a la finca» o «Ruta del mirador». Al guardar, Tramo une los puntos en línea recta y saca las curvas.</p>
+          <button class="btn btn-primary btn-xl" id="draw-save" type="button">Guardar ruta</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ MAPA SIN CONEXIÓN ============ -->
+    <section class="screen" id="s-offline" aria-label="Mapa sin conexión">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Mapa sin conexión</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-amber">Mapa sin internet</span>
+          <h2 id="off-name">—</h2>
+          <p class="muted" id="off-state">—</p>
+          <p class="big-line" id="off-size">—</p>
+        </div>
+        <div class="card">
+          <p id="off-explain">—</p>
+          <p class="hint" id="off-rule">Descarga solo la zona de tu tramo. No es un mapa de toda la ciudad: así cuidamos el servidor gratuito del mapa.</p>
+          <div id="off-progress-wrap" hidden>
+            <div class="progress" aria-hidden="true"><span id="off-progress"></span></div>
+            <p class="hint" id="off-progress-text">—</p>
+          </div>
+        </div>
+        <div class="alert-box" id="off-error" role="alert" hidden></div>
+        <button class="btn btn-primary btn-xl" id="btn-off-download" type="button">Descargar mapa</button>
+        <button class="btn btn-danger-ghost btn-xl" id="btn-off-delete" type="button" hidden>Borrar mapa descargado</button>
+        <p class="fineprint center">El mapa es de OpenTopoMap, un mapa libre y gratuito (© OpenStreetMap · SRTM · OpenTopoMap, CC-BY-SA). Para cuidarlo, Tramo descarga solo la zona pequeña de tu tramo, de a una pieza a la vez.</p>
+      </div>
+    </section>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <noscript>
+    <div style="padding:24px;color:#fff;font-family:sans-serif">Tramo necesita JavaScript activado para funcionar.</div>
+  </noscript>
+</body>
+</html>
