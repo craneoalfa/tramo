@@ -1,7 +1,7 @@
 {
-  "name": "Tramo — copiloto de rally",
+  "name": "Tramo — GPS y copiloto de rally",
   "short_name": "Tramo",
-  "description": "Copiloto de rally por voz y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G.",
+  "description": "GPS normal con voz paso a paso, y también copiloto de rally y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G.",
   "lang": "es-CO",
   "dir": "ltr",
   "start_url": "./",

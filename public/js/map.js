@@ -496,7 +496,9 @@ export class TramoMap {
     if (this.track.length > 1) this._poly(this.track, '#ffc83d', 4);
 
     // Ruta.
-    if (this.route.length > 1) this._poly(this.route, '#ffc83d', this.opts.thin ? 3.5 : 4);
+    if (this.route.length > 1) {
+      this._poly(this.route, this.opts.routeColor || '#ffc83d', this.opts.routeWidth || (this.opts.thin ? 3.5 : 4));
+    }
 
     // Puntos editables.
     if (this.vertices && this.route.length) {

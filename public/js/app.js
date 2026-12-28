@@ -11,6 +11,18 @@ import { store } from './storage.js';
 import { esc, fmtKm, fmtMeters, fmtTime, fmtTimeTenths, fmtDate, fmtAgo, enDist, round10 } from './format.js';
 import { TramoMap, packStore, cacheApiOk, downloadTileBlob, savePackTile, deletePackTiles } from './map.js';
 import { planPack, packSignature, pathLengthM, tileUrl, PACK } from './tiles.js';
+import {
+  NAV,
+  nominatimSearchUrl,
+  nominatimReverseUrl,
+  osrmRouteUrl,
+  parseNominatim,
+  parseReverse,
+  parseOsrm,
+  fmtNavDist,
+  NavEngine,
+  stageFromRoute,
+} from './nav.js';
 
 // ---------------------------------------------------------------------------
 // Base
@@ -47,6 +59,26 @@ const state = {
   offlineStageId: null,
   offlineDl: null,
   offlineFlash: null,
+  // GPS normal.
+  gps: null, // ruta GPS en marcha
+  gpsMap: null,
+  gpsMapRun: null,
+  gpsPickMap: null,
+  gpsPickOpen: false,
+  gpsPickTapped: false,
+  gpsLocating: false,
+  gpsHomePos: null,
+  gpsDest: null, // { name, display, lat, lon }
+  gpsSearch: [],
+  gpsSearchQ: '',
+  gpsPickedIdx: -1,
+  gpsSearchSeq: 0,
+  gpsSearchBusy: false,
+  gpsSearchPending: null,
+  gpsSearchAt: 0,
+  gpsSearchTimer: 0,
+  gpsRouteBusy: false,
+  gpsResult: null,
 };
 voice.setEnabled(state.settings.voiceOn);
 
@@ -302,6 +334,12 @@ function activate(name) {
 /** Ajustes al tamaño real de la pantalla después de mostrarla (mapas). */
 function onScreenShown(name) {
   requestAnimationFrame(() => {
+    if (name === 'home' && state.gpsPickMap && state.gpsPickOpen) state.gpsPickMap.resize();
+    if (name === 'gps-run' && state.gpsMap) {
+      state.gpsMap.resize();
+      const run = state.gps;
+      if (run) followGpsMap(run, run.lastPos.lat, run.lastPos.lon, true);
+    }
     if (name === 'draw' && state.drawMap) state.drawMap.resize();
     if (name === 'stage' && state.stageMap) state.stageMap.resize();
     if (name === 'record-run' && state.recMap) {
@@ -353,7 +391,7 @@ function goHome() {
 
 window.addEventListener('popstate', () => {
   // Durante una pasada no se sale con "atrás" por accidente.
-  if (state.record || state.copilot || state.telemetry) {
+  if (state.record || state.copilot || state.telemetry || state.gps) {
     try {
       history.pushState({ nav: navStack.length }, '');
     } catch {
@@ -434,22 +472,47 @@ function defaultRecName() {
 // ---------------------------------------------------------------------------
 
 function renderHome() {
+  // GPS normal: destino elegido y resultados de la última búsqueda.
+  const input = $('#gps-dest');
+  if (input && state.gpsDest && !input.value) input.value = state.gpsDest.name;
+  const btn = $('#btn-gps-start');
+  if (btn) {
+    btn.disabled = !state.gpsDest || state.gpsRouteBusy;
+    btn.textContent = state.gpsRouteBusy ? 'Calculando…' : 'Empezar ruta';
+  }
+  renderGpsChosen();
+  renderGpsResults(state.gpsSearch);
+  const pickBtn = $('#btn-gps-map');
+  if (pickBtn) pickBtn.setAttribute('aria-expanded', String(state.gpsPickOpen));
+  const pickWrap = $('#gps-pick-wrap');
+  if (pickWrap) pickWrap.hidden = !state.gpsPickOpen;
+  if (state.gpsPickOpen && state.gpsPickMap) state.gpsPickMap.resize();
+}
+
+/** Lista de tramos (vive en la pantalla «Rally»). */
+function renderStagesList() {
   const list = $('#stages-list');
+  if (!list) return;
   const stages = state.stages.slice().sort((a, b) => b.createdAt - a.createdAt);
   setText('stages-count', stages.length ? `${stages.length} guardado${stages.length === 1 ? '' : 's'}` : '');
   if (!stages.length) {
-    list.innerHTML = '<div class="card empty-card"><p><strong>Todavía no tienes tramos.</strong></p><p class="muted">Toca «Grabar un tramo» y maneja el recorrido una vez. Queda guardado aquí para correrlo sin internet.</p></div>';
+    list.innerHTML = '<div class="card empty-card"><p><strong>Todavía no tienes tramos.</strong></p><p class="muted">Toca «Grabar un tramo» y maneja el recorrido una vez, o guarda una ruta del GPS. Queda guardado aquí para correrlo sin internet.</p></div>';
     return;
   }
   list.innerHTML = stages
     .map((s) => {
       const curves = curveCountOf(s);
-      const meta = `${fmtKm(s.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'}${s.source === 'drawn' ? ' · dibujada' : ''}`;
+      const tag = s.source === 'drawn' ? ' · dibujada' : s.source === 'gps' ? ' · ruta GPS' : '';
+      const meta = `${fmtKm(s.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'}${tag}`;
       const lr = s.lastRun;
       const sub = lr ? `Última vez: ${fmtTime(lr.durationS)} · máx ${lr.maxKmh} km/h` : 'Todavía no lo has corrido';
       return `<button class="stage-card" type="button" data-stage-id="${esc(s.id)}"><span class="stage-main"><span class="stage-name">${esc(s.name)}</span><span class="stage-meta">${meta}</span><span class="stage-sub">${sub} · ${fmtAgo(s.createdAt)}</span></span><span class="stage-cta" aria-hidden="true">›</span></button>`;
     })
     .join('');
+}
+
+function renderRally() {
+  renderStagesList();
 }
 
 // ---------------------------------------------------------------------------
@@ -469,15 +532,16 @@ function renderStage() {
   }
   const curves = curveCountOf(stage);
   const drawn = stage.source === 'drawn';
+  const fromGps = stage.source === 'gps';
   const badge = $('#sd-badge');
   if (badge) {
-    badge.textContent = drawn ? 'Ruta dibujada' : 'Tramo grabado';
-    badge.className = 'badge ' + (drawn ? 'badge-cyan' : 'badge-amber');
+    badge.textContent = drawn ? 'Ruta dibujada' : fromGps ? 'Ruta GPS' : 'Tramo grabado';
+    badge.className = 'badge ' + (drawn || fromGps ? 'badge-cyan' : 'badge-amber');
   }
   setText('sd-name', stage.name);
   setText(
     'sd-meta',
-    `${fmtKm(stage.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'} · ${(stage.notes || []).length} notas · ${drawn ? 'dibujada' : 'grabado'} ${fmtAgo(drawn && stage.editedAt ? stage.editedAt : stage.createdAt)}`
+    `${fmtKm(stage.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'} · ${(stage.notes || []).length} notas · ${drawn ? 'dibujada' : fromGps ? 'ruta GPS' : 'grabado'} ${fmtAgo(drawn && stage.editedAt ? stage.editedAt : stage.createdAt)}`
   );
   // Mapa del tramo (solo se ve; para tocar está el editor).
   if (!state.stageMap && $('#sd-canvas')) {
@@ -2026,6 +2090,674 @@ function deleteOfflineMap() {
 }
 
 // ---------------------------------------------------------------------------
+// GPS normal: destino, búsqueda por calles, ruta y guía paso a paso
+// ---------------------------------------------------------------------------
+
+/** Pide un JSON con tiempo límite: si el servicio no contesta, se avisa y ya. */
+async function fetchJson(url, ms = NAV.fetchTimeoutMs) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      if (ctl) ctl.abort();
+    } catch {
+      /* nada */
+    }
+  }, ms);
+  try {
+    const r = await fetch(url, { signal: ctl ? ctl.signal : undefined, credentials: 'omit' });
+    if (!r || !r.ok) return { ok: false, kind: 'http', status: r ? r.status : 0 };
+    return { ok: true, json: await r.json() };
+  } catch {
+    if (timedOut) return { ok: false, kind: 'timeout' };
+    return { ok: false, kind: navigator.onLine === false ? 'offline' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function routeErrorBox(kind) {
+  switch (kind) {
+    case 'offline':
+      return {
+        title: 'Sin internet no puedo calcular la ruta',
+        html: '<p>Para calcular la ruta por las calles necesito internet. Conéctate y vuelve a intentar. Tus tramos de rally sí funcionan sin internet.</p>',
+        tone: 'warn',
+      };
+    case 'timeout':
+      return {
+        title: 'El servicio de rutas tardó mucho',
+        html: '<p>El servicio gratuito de calles (OSRM) no contestó a tiempo. Toca «Empezar ruta» otra vez en un momento.</p>',
+      };
+    case 'too-short':
+      return { title: 'Ya estás en ese lugar', html: '<p>El destino queda a menos de unos metros de donde estás. Elige otro destino.</p>' };
+    case 'no-route':
+      return {
+        title: 'No encontré una ruta por calles',
+        html: '<p>No hay una ruta en carro hasta ese punto, o queda muy lejos. Prueba con otro lugar o con otro punto del mapa.</p>',
+      };
+    default:
+      return {
+        title: 'No pude calcular la ruta',
+        html: '<p>Revisa tu internet: sin internet no puedo calcular la ruta por calles. Si ya tienes señal, el servicio gratuito de calles (OSRM) no respondió; toca «Empezar ruta» otra vez en un momento.</p>',
+      };
+  }
+}
+
+function searchErrorBox(kind) {
+  if (kind === 'offline') {
+    return {
+      title: 'Sin internet no puedo buscar lugares',
+      html: '<p>Para buscar un lugar o una dirección necesito internet. Conéctate y vuelve a intentar. También puedes usar tus tramos en «Rally» sin internet.</p>',
+      tone: 'warn',
+    };
+  }
+  return {
+    title: 'No pude buscar el lugar',
+    html: '<p>Revisa tu internet: sin internet no puedo buscar lugares. Si ya tienes señal, el buscador gratuito de OpenStreetMap (Nominatim) no respondió; intenta otra vez en un momento.</p>',
+  };
+}
+
+/** Ruta por calles (OSRM). Nunca lanza error: devuelve { ok, route } o { ok: false, kind }. */
+async function fetchStreetRoute(from, dest) {
+  if (navigator.onLine === false) return { ok: false, kind: 'offline' };
+  const res = await fetchJson(osrmRouteUrl(from, dest));
+  if (!res.ok) return res;
+  const parsed = parseOsrm(res.json);
+  if (!parsed.ok) {
+    return { ok: false, kind: parsed.reason === 'too-short' ? 'too-short' : parsed.reason === 'no-route' ? 'no-route' : 'network' };
+  }
+  return { ok: true, route: parsed.route };
+}
+
+function renderGpsResults(list) {
+  const box = $('#gps-results');
+  if (!box) return;
+  if (!list || !list.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = list
+    .map(
+      (r, i) =>
+        `<button class="gps-result" type="button" role="option" data-idx="${i}" aria-selected="${i === state.gpsPickedIdx}"><strong>${esc(r.name)}</strong><span>${esc(r.display || '')}</span></button>`
+    )
+    .join('');
+}
+
+function renderGpsChosen() {
+  const box = $('#gps-chosen');
+  const d = state.gpsDest;
+  if (!box) return;
+  if (!d) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  setText('gps-chosen-name', d.name);
+  setText('gps-chosen-addr', d.display && d.display !== d.name ? d.display : '');
+}
+
+/** El usuario elige un lugar de la lista (o un punto del mapa). */
+function chooseGpsDest(d, idx = -1) {
+  if (!d) return;
+  state.gpsDest = { name: d.name || 'Destino', display: d.display || '', lat: +d.lat, lon: +d.lon };
+  state.gpsPickedIdx = idx;
+  hideBox('gps-error');
+  renderGpsChosen();
+  renderGpsResults(state.gpsSearch);
+  const btn = $('#btn-gps-start');
+  if (btn && !state.gpsRouteBusy) btn.disabled = false;
+}
+
+/** Busca lugares (Nominatim). Respeta su regla: máximo 1 búsqueda por segundo. */
+async function searchDestination(rawQ, auto = false) {
+  const q = String(rawQ || '').trim();
+  if (q.length < 3) {
+    if (!auto) showBox('gps-error', { title: 'Escribe un lugar', html: '<p>Escribe el nombre de un lugar o una dirección (al menos 3 letras) y toca «Buscar».</p>', tone: 'warn' });
+    return;
+  }
+  if (state.gpsSearchBusy) {
+    state.gpsSearchPending = q; // se busca al terminar la que está en curso
+    return;
+  }
+  if (navigator.onLine === false) {
+    showBox('gps-error', searchErrorBox('offline'));
+    return;
+  }
+  const wait = NAV.searchEveryMs - (Date.now() - state.gpsSearchAt);
+  if (wait > 0) await sleep(wait);
+  state.gpsSearchBusy = true;
+  state.gpsSearchAt = Date.now();
+  const seq = ++state.gpsSearchSeq;
+  const btn = $('#btn-gps-search');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Buscando…';
+  }
+  const res = await fetchJson(nominatimSearchUrl(q));
+  if (seq === state.gpsSearchSeq) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Buscar';
+    }
+    state.gpsSearchBusy = false;
+  }
+  const pending = state.gpsSearchPending;
+  state.gpsSearchPending = null;
+  if (pending && pending !== q) searchDestination(pending, true);
+  if (seq !== state.gpsSearchSeq) return;
+  if (!res.ok) {
+    state.gpsSearch = [];
+    state.gpsPickedIdx = -1;
+    renderGpsResults([]);
+    showBox('gps-error', searchErrorBox(res.kind));
+    return;
+  }
+  const list = parseNominatim(res.json);
+  state.gpsSearch = list;
+  state.gpsSearchQ = q;
+  state.gpsPickedIdx = -1;
+  renderGpsResults(list);
+  if (!list.length) {
+    showBox('gps-error', {
+      title: 'No encontré ese lugar',
+      html: '<p>Prueba con el nombre de la calle y la ciudad, por ejemplo «Calle 26, Bogotá». O toca un punto en el mapa.</p>',
+      tone: 'warn',
+    });
+  } else {
+    hideBox('gps-error');
+  }
+}
+
+function onGpsQueryInput() {
+  clearTimeout(state.gpsSearchTimer);
+  const q = ($('#gps-dest').value || '').trim();
+  if (q.length < 3) return;
+  // No se busca en cada tecla: se espera un momento y se hace una sola búsqueda.
+  state.gpsSearchTimer = setTimeout(() => searchDestination(q, true), 900);
+}
+
+/** Abre o cierra el mapa para elegir el destino con el dedo. */
+function toggleGpsPicker(force) {
+  const open = typeof force === 'boolean' ? force : !state.gpsPickOpen;
+  state.gpsPickOpen = open;
+  const wrap = $('#gps-pick-wrap');
+  if (wrap) wrap.hidden = !open;
+  const btn = $('#btn-gps-map');
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  if (!state.gpsPickMap && $('#gps-pick-canvas')) {
+    state.gpsPickMap = new TramoMap($('#gps-pick-canvas'), { interactive: true, fitPad: 40, onTap: onGpsPickTap });
+  }
+  const map = state.gpsPickMap;
+  if (!map) return;
+  map.resize();
+  if (state.gpsDest) map.setRoute([state.gpsDest]);
+  if (!state.gpsPickTapped) {
+    state.gpsPickTapped = true;
+    const pos = state.gpsHomePos;
+    if (pos) {
+      map.center = { lat: pos.lat, lon: pos.lon };
+      map.zoom = 15.2;
+      map.setCar(pos.lat, pos.lon);
+      map.requestDraw();
+    }
+    locateGpsPicker();
+  }
+}
+
+function onGpsPickTap(ll) {
+  if (!ll) return;
+  const d = { name: 'Punto en el mapa', display: '', lat: +ll.lat.toFixed(6), lon: +ll.lon.toFixed(6) };
+  if (state.gpsPickMap) state.gpsPickMap.setRoute([d]);
+  chooseGpsDest(d, -1);
+  // Se cierra el mapa para dejar a la vista el destino y el botón «Empezar ruta».
+  toggleGpsPicker(false);
+  const chosen = $('#gps-chosen');
+  if (chosen && chosen.scrollIntoView) {
+    try {
+      chosen.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } catch {
+      /* nada */
+    }
+  }
+  setText('gps-pick-hint', 'Buscando el nombre del punto…');
+  reverseGeocode(d);
+}
+
+/** Nombre del punto tocado. El punto ya sirve como destino aunque falle el nombre. */
+async function reverseGeocode(d) {
+  if (navigator.onLine === false) {
+    setText('gps-pick-hint', 'Listo: ese es tu destino (sin internet no puedo ver su nombre).');
+    return;
+  }
+  const wait = NAV.searchEveryMs - (Date.now() - state.gpsSearchAt);
+  if (wait > 0) await sleep(wait);
+  state.gpsSearchAt = Date.now();
+  const res = await fetchJson(nominatimReverseUrl(d.lat, d.lon));
+  if (!state.gpsDest || state.gpsDest.lat !== d.lat || state.gpsDest.lon !== d.lon) return;
+  const r = res.ok ? parseReverse(res.json) : null;
+  if (r && r.name) {
+    state.gpsDest = { name: r.name, display: r.display || '', lat: d.lat, lon: d.lon };
+    renderGpsChosen();
+    setText('gps-pick-hint', 'Listo. Toca «Empezar ruta».');
+  } else {
+    setText('gps-pick-hint', 'Listo: ese es tu destino. Toca «Empezar ruta».');
+  }
+}
+
+/** Centra el mapa donde está Gabriel la primera vez que abre el selector. */
+async function locateGpsPicker() {
+  if (state.gpsHomePos || state.gpsLocating) return;
+  state.gpsLocating = true;
+  const res = await getPositionOnce();
+  state.gpsLocating = false;
+  if (!res.ok) return;
+  state.gpsHomePos = { lat: res.coords.latitude, lon: res.coords.longitude };
+  if (state.gpsPickOpen && state.gpsPickMap && !state.gpsPickMap.route.length) {
+    state.gpsPickMap.center = { lat: state.gpsHomePos.lat, lon: state.gpsHomePos.lon };
+    state.gpsPickMap.zoom = 15.2;
+    state.gpsPickMap.setCar(state.gpsHomePos.lat, state.gpsHomePos.lon);
+    state.gpsPickMap.requestDraw();
+  }
+}
+
+/** Botón grande «Empezar ruta»: ubicación, ruta por calles y guía por voz. */
+async function beginGpsFlow(btn) {
+  if (state.gps || state.gpsRouteBusy) return;
+  const dest = state.gpsDest;
+  hideBox('gps-error');
+  if (!dest) {
+    showBox('gps-error', { title: 'Falta el destino', html: '<p>Escribe un lugar o una dirección, o toca un punto en el mapa.</p>', tone: 'warn' });
+    return;
+  }
+  const support = geoSupportProblem();
+  if (support) {
+    showBox('gps-error', support);
+    return;
+  }
+  if (navigator.onLine === false) {
+    showBox('gps-error', routeErrorBox('offline'));
+    return;
+  }
+  // Desbloquear la voz dentro del toque (iPhone lo exige).
+  voice.speak('Vamos', 2, 3000);
+  state.gpsRouteBusy = true;
+  btn.disabled = true;
+  btn.textContent = 'Buscando tu ubicación…';
+  const pos = await getPositionOnce();
+  if (!pos.ok) {
+    state.gpsRouteBusy = false;
+    btn.disabled = false;
+    btn.textContent = 'Empezar ruta';
+    voice.stop();
+    showBox('gps-error', pos);
+    return;
+  }
+  const from = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  btn.textContent = 'Calculando la ruta…';
+  const res = await fetchStreetRoute(from, dest);
+  state.gpsRouteBusy = false;
+  btn.disabled = false;
+  btn.textContent = 'Empezar ruta';
+  if (!res.ok) {
+    voice.stop();
+    showBox('gps-error', routeErrorBox(res.kind));
+    return;
+  }
+  startGpsRun(res.route, dest, from, pos.coords);
+}
+
+function startGpsRun(route, dest, from, coords) {
+  const engine = new NavEngine({ route, voice });
+  const now = Date.now();
+  const run = {
+    engine,
+    dest,
+    gotRoute: route,
+    watchId: null,
+    wake: null,
+    ended: false,
+    recalculating: false,
+    recalcFailAt: 0,
+    lastPos: { lat: from.lat, lon: from.lon },
+    zoomCur: 16.4,
+    gps: { lastFixAt: now, acc: Number.isFinite(coords.accuracy) ? coords.accuracy : null, denied: false },
+  };
+  state.gps = run;
+  state.gpsMapRun = null;
+  engine.onUpdate = (st) => {
+    if (state.gps === run) renderGpsHud(st, run);
+  };
+  setText('gps-name', dest.name);
+  hideBox('gps-error');
+  // Primera posición: el motor ya sabe dónde estás y avisa la primera maniobra.
+  engine.handleFix({ lat: from.lat, lon: from.lon, t: now, speed: Number.isFinite(coords.speed) ? coords.speed : null, acc: coords.accuracy });
+  try {
+    run.watchId = navigator.geolocation.watchPosition(
+      (pos) => onGpsFix(run, pos),
+      (err) => onGpsError(run, err),
+      GEO_OPTS
+    );
+  } catch {
+    state.gps = null;
+    voice.stop();
+    showBox('gps-error', geoError('unsupported'));
+    return;
+  }
+  requestWakeLock().then((w) => {
+    if (state.gps === run && !run.ended) run.wake = w;
+    else releaseWakeLock(w);
+  });
+  go('gps-run');
+  renderGpsHud(engine.getState(now), run);
+}
+
+function onGpsFix(run, pos) {
+  if (state.gps !== run || run.ended) return;
+  const c = pos.coords;
+  const now = Date.now();
+  run.gps.lastFixAt = now;
+  run.gps.acc = Number.isFinite(c.accuracy) ? c.accuracy : null;
+  run.lastPos = { lat: c.latitude, lon: c.longitude };
+  const st = run.engine.handleFix({
+    lat: c.latitude,
+    lon: c.longitude,
+    t: now,
+    speed: Number.isFinite(c.speed) ? c.speed : null,
+    acc: c.accuracy,
+  });
+  if (!st) return;
+  if (st.needRecalc) maybeRecalc(run);
+  if (st.finished) finishGps(true);
+}
+
+function onGpsError(run, err) {
+  if (state.gps !== run || run.ended) return;
+  if (err && err.code === 1) {
+    run.ended = true;
+    if (run.watchId != null) {
+      try {
+        navigator.geolocation.clearWatch(run.watchId);
+      } catch {
+        /* nada */
+      }
+      run.watchId = null;
+    }
+    releaseWakeLock(run.wake);
+    state.gps = null;
+    voice.stop();
+    goHome();
+    showBox('gps-error', geoError('denied'));
+    return;
+  }
+  run.gps.lastFixAt = 0;
+  renderGpsHud(run.engine.getState(Date.now()), run);
+}
+
+/** Si te sales de la ruta, pide otra desde donde estás (con espera mínima entre intentos). */
+async function maybeRecalc(run) {
+  if (!run || state.gps !== run || run.ended || run.recalculating) return;
+  const now = Date.now();
+  if (now - run.engine.lastRecalcAt < NAV.recalcEveryMs) return;
+  if (now - run.recalcFailAt < NAV.recalcEveryMs) return;
+  run.engine.markRecalc(now);
+  if (navigator.onLine === false) {
+    run.recalcFailAt = now;
+    run.engine.noteRecalcFailed();
+    voice.speak('Sin internet para otra ruta. Sigue por tu cuenta.', 2, 5000);
+    renderGpsHud(run.engine.getState(now), run);
+    return;
+  }
+  run.recalculating = true;
+  voice.speak('Buscando otra ruta.', 2, 5000);
+  renderGpsHud(run.engine.getState(now), run);
+  const from = run.engine.pos || run.lastPos;
+  const res = await fetchStreetRoute(from, run.dest);
+  run.recalculating = false;
+  if (state.gps !== run || run.ended) return;
+  if (res.ok) {
+    run.engine.setRoute(res.route);
+    run.gotRoute = res.route;
+    renderGpsHud(run.engine.getState(Date.now()), run);
+    voice.speak('Nueva ruta lista.', 2, 4000);
+  } else {
+    run.recalcFailAt = Date.now();
+    run.engine.noteRecalcFailed();
+    voice.speak(res.kind === 'offline' ? 'Sin internet para otra ruta. Sigue por tu cuenta.' : 'No pude recalcular la ruta. Revisa tu internet.', 2, 5000);
+    renderGpsHud(run.engine.getState(Date.now()), run);
+  }
+}
+
+/** Mapa grande del GPS: la cámara sigue tu posición sobre la ruta. */
+function followGpsMap(run, lat, lon, force = false) {
+  const map = state.gpsMap;
+  if (!map || !run) return;
+  const route = run.engine.route;
+  if (map._gpsRoute !== route) {
+    map._gpsRoute = route;
+    map.setRoute(route.points);
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  const kmh = run.engine.kmh || 0;
+  const target = run.engine.offRoute ? 16 : kmh > 55 ? 15.3 : kmh > 22 ? 15.9 : 16.4;
+  run.zoomCur = force ? target : run.zoomCur + (target - run.zoomCur) * 0.2;
+  map.center = { lat, lon };
+  map.zoom = run.zoomCur;
+  map.setCar(lat, lon);
+  map.requestDraw();
+}
+
+function renderGpsRun() {
+  if (!state.gpsMap && $('#gps-canvas')) {
+    // La ruta va en cian para que se distinga de las vías amarillas del mapa.
+    state.gpsMap = new TramoMap($('#gps-canvas'), { fitPad: 30, fitMaxZoom: 16.4, routeColor: '#38c6f4', routeWidth: 6 });
+  }
+  const map = state.gpsMap;
+  const run = state.gps;
+  if (!map) return;
+  map.resize();
+  if (!run) return;
+  followGpsMap(run, run.lastPos.lat, run.lastPos.lon, true);
+  renderGpsHud(run.engine.getState(Date.now()), run);
+}
+
+const GPS_ARROW_SYMBOLS = {
+  left: ['i-left', '0 0 100 100'],
+  right: ['i-right', '0 0 100 100'],
+  straight: ['i-straight', '0 0 100 100'],
+  round: ['i-round', '0 0 100 100'],
+  arrive: ['i-arrive', '0 0 24 24'],
+};
+
+function setGpsArrow(el, arrow) {
+  const def = GPS_ARROW_SYMBOLS[arrow] || GPS_ARROW_SYMBOLS.straight;
+  if (!el || el.dataset.icon === def[0]) return;
+  el.dataset.icon = def[0];
+  el.innerHTML = `<svg viewBox="${def[1]}" aria-hidden="true"><use href="#${def[0]}"/></svg>`;
+}
+
+/** Tiempo que falta, corto: «8 min», «1 h 05 min». */
+function fmtMinutes(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return '<1 min';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} h ${String(r).padStart(2, '0')} min` : `${h} h`;
+}
+
+/** Hora de llegada en formato de 24 horas: «14:32». */
+function fmtClock(ts) {
+  const d = new Date(Number.isFinite(ts) ? ts : Date.now());
+  try {
+    return new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  } catch {
+    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+function renderGpsHud(st, run) {
+  if (!st || !run) return;
+  const card = $('#gps-next-card');
+  if (card) {
+    if (st.finished) {
+      card.className = 'next-card gps-next is-meta';
+      setText('gps-state', 'LLEGADA');
+      setGpsArrow($('#gps-arrow'), 'arrive');
+      setText('gps-instr', 'Llegaste a tu destino');
+      setText('gps-dist', 'Listo');
+      setText('gps-road', run.dest.name || '');
+    } else if (st.next) {
+      card.className = 'next-card gps-next' + (st.now ? ' is-now' : st.next.type === 'arrive' ? ' is-meta' : '');
+      setText('gps-state', st.now ? '¡AHORA!' : st.next.type === 'arrive' ? 'DESTINO' : 'SIGUIENTE');
+      setGpsArrow($('#gps-arrow'), st.next.arrow);
+      setText('gps-instr', st.next.voice);
+      setText('gps-dist', fmtNavDist(st.next.distM));
+      let road = '';
+      if (st.next.type !== 'arrive' && st.next.road) {
+        road = st.next.text.includes('hacia') ? `hacia ${st.next.road}` : `en ${st.next.road}`;
+      }
+      setText('gps-road', road);
+    } else {
+      card.className = 'next-card gps-next';
+      setText('gps-state', 'SIGUIENTE');
+      setGpsArrow($('#gps-arrow'), 'straight');
+      setText('gps-instr', '—');
+      setText('gps-dist', '—');
+      setText('gps-road', '');
+    }
+  }
+  setText('gps-remain', fmtKm(st.remainingM));
+  setText('gps-time', fmtMinutes(st.remainingS));
+  setText('gps-eta', fmtClock(st.eta));
+  setText('gps-speed', String(Math.round(st.kmh || 0)));
+  setProgress($('#gps-progress'), st.progress);
+  updateGpsPill($('#gps-gps'), run.gps);
+
+  const alertEl = $('#gps-alert');
+  if (alertEl) {
+    let alert = null;
+    if (st.offRoute) {
+      alert = { text: run.recalculating ? 'Buscando otra ruta…' : 'Te saliste de la ruta. Vuelve a la línea celeste.', warn: true };
+    } else if (st.stale) {
+      alert = { text: 'Sin señal de GPS. Busca cielo abierto.', warn: true };
+    }
+    if (alert) {
+      alertEl.hidden = false;
+      alertEl.className = 'run-alert' + (alert.warn ? ' warn' : '');
+      setText('gps-alert-text', alert.text);
+    } else {
+      alertEl.hidden = true;
+    }
+  }
+  if (st.pos) followGpsMap(run, st.pos.lat, st.pos.lon);
+}
+
+/** Al llegar o al tocar «Terminar»: se cierra la guía y se muestra el resumen. */
+function finishGps(arrived) {
+  const run = state.gps;
+  if (!run || run.ended) return;
+  run.ended = true;
+  if (run.watchId != null) {
+    try {
+      navigator.geolocation.clearWatch(run.watchId);
+    } catch {
+      /* nada */
+    }
+    run.watchId = null;
+  }
+  releaseWakeLock(run.wake);
+  run.wake = null;
+  stopTicker();
+  // Al llegar se deja terminar la voz («Llegaste a tu destino»); al cortar, se calla.
+  if (!arrived) voice.stop();
+  const now = Date.now();
+  const st = run.engine.getState(now);
+  const distM = arrived ? run.engine.total : st.s;
+  const elapsedS = st.elapsedS;
+  const avgKmh = elapsedS > 5 && distM > 0 ? Math.min(250, Math.round((distM / elapsedS) * 3.6)) : 0;
+  state.gpsResult = {
+    dest: run.dest,
+    arrived: !!arrived,
+    distM,
+    elapsedS,
+    maxKmh: Math.round(st.maxKmh || 0),
+    avgKmh,
+    route: run.gotRoute || run.engine.route,
+    saved: false,
+    savedStage: null,
+    saveError: null,
+  };
+  state.gps = null;
+  state.gpsMapRun = null;
+  if (state.gpsMap) state.gpsMap._gpsRoute = null;
+  go('gps-done', { replace: true });
+}
+
+function renderGpsDone() {
+  const R = state.gpsResult;
+  if (!R) {
+    goHome();
+    return;
+  }
+  setText('gd-heading', R.arrived ? 'Llegada' : 'Ruta terminada');
+  const badge = $('#gd-badge');
+  if (badge) {
+    badge.textContent = R.arrived ? 'Destino' : 'Terminaste antes';
+    badge.className = 'badge ' + (R.arrived ? 'badge-green' : 'badge-amber');
+  }
+  setText('gd-title', R.dest.name);
+  setText('gd-sub', `${R.arrived ? 'Llegaste a tu destino' : 'Recorriste'} ${fmtKm(R.distM)} · ${fmtDate(Date.now())}`);
+  setText('gd-dist', fmtKm(R.distM));
+  setText('gd-time', fmtTime(R.elapsedS));
+  setText('gd-avg', `${R.avgKmh} km/h`);
+  setText('gd-max', `${R.maxKmh} km/h`);
+  const saveBtn = $('#btn-gd-save');
+  const stageBtn = $('#btn-gd-stage');
+  const hint = $('#gd-save-hint');
+  if (R.saved) {
+    saveBtn.hidden = true;
+    stageBtn.hidden = false;
+    hint.textContent = `«${R.savedStage.name}» quedó en Rally → Tus tramos. Puedes correrlo con el copiloto por voz y descargar su mapa para usarlo sin internet.`;
+  } else {
+    saveBtn.hidden = false;
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Guardar como tramo';
+    stageBtn.hidden = true;
+    hint.textContent = R.saveError || 'Puedes guardar esta ruta como un tramo de rally. Queda en «Rally» para correrla con el copiloto por voz y descargar su mapa para usarlo sin internet.';
+  }
+}
+
+function saveGpsStage() {
+  const R = state.gpsResult;
+  if (!R || R.saved) return;
+  const stage = stageFromRoute(R.route, R.dest.name, { id: newId(), createdAt: Date.now() });
+  if (!stage) {
+    R.saveError = 'No se pudo armar el tramo: la ruta es muy corta (menos de 100 metros).';
+    renderGpsDone();
+    return;
+  }
+  let ok = store.available();
+  if (ok) {
+    state.stages = [stage, ...state.stages];
+    ok = store.saveStages(state.stages);
+    if (!ok) state.stages = state.stages.filter((s) => s.id !== stage.id);
+  }
+  if (!ok) {
+    R.saveError = 'No se pudo guardar en este celular (revisa el espacio libre o el modo privado).';
+    renderGpsDone();
+    return;
+  }
+  R.saved = true;
+  R.savedStage = stage;
+  renderGpsDone();
+}
+
+// ---------------------------------------------------------------------------
 // Ajustes
 // ---------------------------------------------------------------------------
 
@@ -2047,7 +2779,7 @@ function openSettings() {
     <h3>Instalar Tramo en el celular</h3>
     ${install}
     <h3>Permisos</h3>
-    <p>Ubicación: hace falta para grabar y correr. Movimiento: hace falta para las fuerzas G de la telemetría.</p>
+    <p>Ubicación: hace falta para el GPS, para grabar y para correr. Movimiento: hace falta para las fuerzas G de la telemetría.</p>
     <p>Para cambiar un permiso: ${IS_IOS ? 'toca «aA» al lado de la dirección → «Configuración del sitio web».' : IS_ANDROID ? 'toca el candado al lado de la dirección → «Permisos».' : 'toca el candado al lado de la dirección → «Permisos».'} Si algo sigue fallando, cierra y vuelve a abrir Tramo.</p>
     <p>Tus tramos y tus datos se guardan solo en este celular.</p>
   `;
@@ -2100,6 +2832,10 @@ function tick() {
     const run = state.copilot;
     renderCopilotHud(run.engine.getState(now), run);
   }
+  if (state.gps) {
+    const run = state.gps;
+    renderGpsHud(run.engine.getState(now), run);
+  }
   if (state.telemetry) {
     const run = state.telemetry;
     if (!run.raf) renderTeleHud(run.engine.getState(now));
@@ -2112,6 +2848,7 @@ function tick() {
 
 const RENDER = {
   home: renderHome,
+  rally: renderRally,
   'record-prep': renderRecordPrep,
   'record-run': renderRecordRun,
   'record-done': renderRecordDone,
@@ -2121,6 +2858,8 @@ const RENDER = {
   'copilot-done': renderCopilotDone,
   'tele-prep': renderTelePrep,
   'tele-done': renderTeleDone,
+  'gps-run': renderGpsRun,
+  'gps-done': renderGpsDone,
   draw: renderDraw,
   offline: renderOffline,
 };
@@ -2132,6 +2871,41 @@ const RENDER = {
 function bindEvents() {
   $('#btn-settings').addEventListener('click', openSettings);
   $('#btn-go-record').addEventListener('click', () => go('record-prep'));
+
+  // GPS normal.
+  $('#btn-go-rally').addEventListener('click', () => go('rally'));
+  $('#gps-dest').addEventListener('input', onGpsQueryInput);
+  $('#gps-dest').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    clearTimeout(state.gpsSearchTimer);
+    searchDestination(e.target.value, false);
+  });
+  $('#gps-dest').addEventListener('search', () => {
+    clearTimeout(state.gpsSearchTimer);
+    const q = ($('#gps-dest').value || '').trim();
+    if (q.length >= 3) searchDestination(q, true);
+  });
+  $('#btn-gps-search').addEventListener('click', () => {
+    clearTimeout(state.gpsSearchTimer);
+    searchDestination($('#gps-dest').value, false);
+  });
+  $('#gps-results').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-idx]');
+    if (!b) return;
+    const idx = Number(b.dataset.idx);
+    const item = state.gpsSearch[idx];
+    if (item) chooseGpsDest(item, idx);
+  });
+  $('#btn-gps-map').addEventListener('click', () => toggleGpsPicker());
+  $('#btn-gps-start').addEventListener('click', (e) => beginGpsFlow(e.currentTarget));
+  $('#btn-gps-stop').addEventListener('click', () => finishGps(false));
+  $('#btn-gd-save').addEventListener('click', saveGpsStage);
+  $('#btn-gd-stage').addEventListener('click', () => {
+    const R = state.gpsResult;
+    if (R && R.savedStage) openStage(R.savedStage.id);
+  });
+  $('#btn-gd-home').addEventListener('click', goHome);
   $('#btn-go-telemetry').addEventListener('click', () => openTelePrep('free'));
 
   $('#stages-list').addEventListener('click', (e) => {
@@ -2218,7 +2992,7 @@ function bindEvents() {
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = 0;
-      for (const m of [state.drawMap, state.stageMap, state.recMap, state.copilotMap]) {
+      for (const m of [state.drawMap, state.stageMap, state.recMap, state.copilotMap, state.gpsMap, state.gpsPickMap]) {
         if (m) m.resize();
       }
     });
@@ -2227,7 +3001,7 @@ function bindEvents() {
   // Recuperar el bloqueo de pantalla al volver a la app.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    const run = state.record || state.copilot || state.telemetry;
+    const run = state.record || state.copilot || state.telemetry || state.gps;
     if (run && (!run.wake || run.wake.released)) {
       requestWakeLock().then((w) => {
         if (w && run && !run.stopping && !run.ended) run.wake = w;

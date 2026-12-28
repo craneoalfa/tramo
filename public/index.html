@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Tramo — copiloto de rally y telemetría</title>
-  <meta name="description" content="Tramo: copiloto de rally por voz y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G. Funciona sin internet.">
+  <title>Tramo — GPS, copiloto de rally y telemetría</title>
+  <meta name="description" content="Tramo: GPS normal con voz paso a paso («en 200 metros, gira a la derecha»), y también copiloto de rally y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G. Los tramos funcionan sin internet.">
   <meta name="theme-color" content="#070a0f">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +27,8 @@
     <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></g></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 L22 20 H2 Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></g></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h12l-2.5 4 2.5 4H5"/></g></symbol>
+    <symbol id="i-arrive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h12l-3 4.5 3 4.5H6"/></g></symbol>
+    <symbol id="i-round" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path d="M50 90 V68"/><path d="M50 68 A24 24 0 1 1 74 44"/><path d="M58 58 L74 44 L90 58"/></g></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></symbol>
   </svg>
@@ -42,7 +44,7 @@
           </span>
           <div>
             <h1 class="brand-name">Tramo</h1>
-            <p class="brand-tag">Tu copiloto de rally</p>
+            <p class="brand-tag">Tu GPS y copiloto de rally</p>
           </div>
         </div>
         <button class="icon-btn" id="btn-settings" aria-label="Ajustes" title="Ajustes">
@@ -53,8 +55,50 @@
       <div class="stack">
         <div class="card safety-card">
           <svg class="safety-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>
-          <p><strong>Tú mandas.</strong> Tramo te ayuda a leer el camino, pero no reemplaza tus ojos. Nada de tocar la pantalla manejando: toca antes de arrancar y después de parar.</p>
+          <p><strong>Tú mandas.</strong> Tramo te ayuda a leer el camino, pero no reemplaza tus ojos. Nada de tocar la pantalla manejando: elige el destino y toca «Empezar ruta» antes de arrancar; al llegar, toca «Terminar».</p>
         </div>
+
+        <div class="card gps-card">
+          <h2 class="gps-q">¿A dónde vas?</h2>
+          <label class="field-label" for="gps-dest">Lugar o dirección</label>
+          <div class="gps-search">
+            <input id="gps-dest" class="input gps-input" type="search" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" placeholder="Ej.: Calle 26 # 68, Bogotá">
+            <button class="btn btn-secondary gps-search-btn" id="btn-gps-search" type="button">Buscar</button>
+          </div>
+          <p class="hint" id="gps-hint">Escribe un lugar o una dirección y toca «Buscar». Con internet, Tramo calcula la ruta por las calles y te guía con voz.</p>
+          <div id="gps-results" class="gps-results" role="listbox" aria-label="Resultados de la búsqueda"></div>
+          <button class="btn btn-secondary gps-map-toggle" id="btn-gps-map" type="button" aria-expanded="false">O toca un punto en el mapa</button>
+          <div id="gps-pick-wrap" class="gps-pick" hidden>
+            <div class="map-box gps-pick-map">
+              <canvas id="gps-pick-canvas" class="map-canvas" aria-label="Mapa para elegir el destino"></canvas>
+              <div class="map-hint" id="gps-pick-hint">Toca el mapa donde quieres ir</div>
+              <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)</span>
+            </div>
+          </div>
+          <div class="alert-box" id="gps-error" role="alert" hidden></div>
+          <div class="gps-chosen" id="gps-chosen" hidden>
+            <span class="gps-chosen-tag">Tu destino</span>
+            <strong id="gps-chosen-name">—</strong>
+            <span class="muted small" id="gps-chosen-addr"></span>
+          </div>
+          <button class="btn btn-primary btn-xl gps-go" id="btn-gps-start" type="button" disabled>Empezar ruta</button>
+        </div>
+
+        <button class="btn btn-secondary btn-xl gps-more" id="btn-go-rally" type="button">Rally: tramos, copiloto y telemetría ›</button>
+
+        <p class="fineprint">Calles y búsqueda: © OpenStreetMap · Nominatim · OSRM. Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
+      </div>
+    </section>
+
+    <!-- ============ RALLY: TRAMOS Y MODOS ============ -->
+    <section class="screen" id="s-rally" aria-label="Rally">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1>Rally</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <p class="muted rally-lead">Tus tramos y los modos de rally. El GPS normal está en la pantalla de inicio.</p>
 
         <div class="card mode-card">
           <div class="mode-head">
@@ -98,16 +142,81 @@
         <details class="card howto">
           <summary>¿Cómo funciona Tramo?</summary>
           <ol>
+            <li><strong>GPS normal.</strong> En la pantalla de inicio escribe un lugar o toca un punto en el mapa. Tramo calcula la ruta por las calles (con internet) y te guía con voz: «en 200 metros, gira a la derecha», «llegaste a tu destino».</li>
             <li><strong>Graba un tramo.</strong> Maneja el recorrido una vez con la app grabando. Tramo guarda un punto cada 5 metros y saca las curvas.</li>
             <li><strong>O dibuja la ruta.</strong> Marca puntos en el mapa o dibuja el recorrido con el dedo, antes de manejar. Tramo saca las curvas y lo puedes correr con el copiloto.</li>
             <li><strong>Córrelo con copiloto.</strong> En la segunda pasada te avisa cada curva por voz. La primera vez guarda tu velocidad; desde la siguiente te avisa si vas muy rápido.</li>
             <li><strong>Activa la telemetría.</strong> Mira velocidad y fuerzas G en grande, y al final tu tiempo, velocidad máxima, promedio, frenadas fuertes y curvas.</li>
-            <li><strong>Sin internet.</strong> Los tramos quedan guardados en este celular. Descarga el mapa del tramo y se verá también en modo avión.</li>
+            <li><strong>Sin internet.</strong> Los tramos quedan guardados en este celular. Descarga el mapa del tramo y se verá también en modo avión. La ruta por calles del GPS sí necesita internet.</li>
           </ol>
           <p class="hint">Las notas son una ayuda: 1 es la curva más cerrada y 6 la más suave. «Recto» marca los tramos largos sin curva. Ojo con curvas que cierran más de lo que parecía o con el piso mojado.</p>
         </details>
 
-        <p class="fineprint">Tramo 1.0 · Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
+        <p class="fineprint">Tramo 1.1 · Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
+      </div>
+    </section>
+
+    <!-- ============ GPS: EN MARCHA ============ -->
+    <section class="screen screen-run" id="s-gps-run" aria-label="GPS en marcha">
+      <header class="run-top">
+        <span class="rec-pill pill-green"><span class="dot dot-live-green"></span> GPS</span>
+        <span class="run-top-name" id="gps-name"></span>
+        <span class="gps-pill" id="gps-gps">Buscando GPS…</span>
+      </header>
+      <div class="run-main gps-main">
+        <section class="next-card gps-next" id="gps-next-card" aria-live="polite">
+          <div class="next-state" id="gps-state">SIGUIENTE</div>
+          <div class="next-row">
+            <span class="next-arrow" id="gps-arrow"><svg viewBox="0 0 100 100"><use href="#i-straight"/></svg></span>
+            <span class="next-note" id="gps-instr">—</span>
+          </div>
+          <div class="next-dist" id="gps-dist">—</div>
+          <div class="gps-road" id="gps-road"></div>
+        </section>
+        <div class="gps-map map-box">
+          <canvas id="gps-canvas" class="map-canvas" aria-hidden="true"></canvas>
+          <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA) · ruta: OSRM</span>
+        </div>
+        <section class="gps-stats" aria-label="Datos de la ruta">
+          <div class="gps-stat"><span id="gps-remain">—</span><small>falta</small></div>
+          <div class="gps-stat"><span id="gps-time">—</span><small>tiempo</small></div>
+          <div class="gps-stat"><span id="gps-eta">—</span><small>llegada</small></div>
+          <div class="gps-stat is-speed"><span id="gps-speed">0</span><small>km/h</small></div>
+        </section>
+        <div class="run-alert" id="gps-alert" role="alert" hidden><span id="gps-alert-text"></span></div>
+      </div>
+      <footer class="run-foot">
+        <div class="progress" aria-hidden="true"><span id="gps-progress"></span></div>
+        <button class="btn btn-danger btn-xl" id="btn-gps-stop">Terminar</button>
+      </footer>
+    </section>
+
+    <!-- ============ GPS: LLEGADA ============ -->
+    <section class="screen" id="s-gps-done" aria-label="Llegada">
+      <header class="topbar">
+        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <h1 id="gd-heading">Llegada</h1>
+        <span class="topbar-space"></span>
+      </header>
+      <div class="stack">
+        <div class="card hero-card">
+          <span class="badge badge-green" id="gd-badge">Destino</span>
+          <h2 id="gd-title">—</h2>
+          <p class="muted" id="gd-sub">—</p>
+        </div>
+        <div class="tiles tiles-4">
+          <div class="tile"><span class="tile-val" id="gd-dist">—</span><span class="tile-lab">recorrido</span></div>
+          <div class="tile"><span class="tile-val" id="gd-time">—</span><span class="tile-lab">tiempo</span></div>
+          <div class="tile"><span class="tile-val" id="gd-avg">—</span><span class="tile-lab">vel. promedio</span></div>
+          <div class="tile"><span class="tile-val" id="gd-max">—</span><span class="tile-lab">vel. máxima</span></div>
+        </div>
+        <div class="card" id="gd-save-card">
+          <h2>¿Guardar la ruta?</h2>
+          <p class="hint" id="gd-save-hint">Puedes guardar esta ruta como un tramo de rally. Queda en «Rally» para correrla con el copiloto por voz y descargar su mapa para usarla sin internet.</p>
+          <button class="btn btn-secondary btn-xl" id="btn-gd-save" type="button">Guardar como tramo</button>
+          <button class="btn btn-secondary btn-xl" id="btn-gd-stage" type="button" hidden>Ver el tramo</button>
+        </div>
+        <button class="btn btn-primary btn-xl" id="btn-gd-home" type="button">Volver al inicio</button>
       </div>
     </section>
 
