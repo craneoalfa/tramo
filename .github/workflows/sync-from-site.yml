@@ -1,4 +1,4 @@
-name: sync-from-site
+name: sync-readme
 on:
   push:
     paths:
@@ -11,19 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Traer archivos publicados
+      - name: Traer README
         run: |
           set -e
-          base="https://tramo-3i4f1q.freebuff.site"
-          curl -fsSL "$base/" -o public/index.html
-          for f in styles.css sw.js manifest.webmanifest js/app.js js/map.js js/nav.js; do
-            curl -fsSL "$base/$f" -o "public/$f"
-          done
-          ls -l public public/js | head -40
-      - name: Commit
+          curl -fsSL "https://tramo-3i4f1q-preview.freebuff.site/readme-sync.txt" -o README.md
+          wc -c README.md
+      - name: Commit y borrar el flujo temporal
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public
-          git diff --cached --quiet || git commit -m "GPS normal: pantalla principal simple, ruta por calles y guia por voz"
+          git rm -q .github/workflows/sync-from-site.yml
+          git add README.md
+          git commit -m "README: guia del GPS normal y modos de rally en el boton Rally"
           git push
