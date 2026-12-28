@@ -496,7 +496,7 @@ function renderStagesList() {
   const stages = state.stages.slice().sort((a, b) => b.createdAt - a.createdAt);
   setText('stages-count', stages.length ? `${stages.length} guardado${stages.length === 1 ? '' : 's'}` : '');
   if (!stages.length) {
-    list.innerHTML = '<div class="card empty-card"><p><strong>Todavía no tienes tramos.</strong></p><p class="muted">Toca «Grabar un tramo» y maneja el recorrido una vez, o guarda una ruta del GPS. Queda guardado aquí para correrlo sin internet.</p></div>';
+    list.innerHTML = '<div class="panel empty-card"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flag"/></svg><p><strong>Todavía no tienes tramos.</strong></p><p class="muted">Toca «Grabar un tramo» y maneja el recorrido una vez, o guarda una ruta del GPS. Queda guardado aquí para correrlo sin internet.</p></div>';
     return;
   }
   list.innerHTML = stages
@@ -506,7 +506,7 @@ function renderStagesList() {
       const meta = `${fmtKm(s.lengthM)} · ${curves} ${curves === 1 ? 'curva' : 'curvas'}${tag}`;
       const lr = s.lastRun;
       const sub = lr ? `Última vez: ${fmtTime(lr.durationS)} · máx ${lr.maxKmh} km/h` : 'Todavía no lo has corrido';
-      return `<button class="stage-card" type="button" data-stage-id="${esc(s.id)}"><span class="stage-main"><span class="stage-name">${esc(s.name)}</span><span class="stage-meta">${meta}</span><span class="stage-sub">${sub} · ${fmtAgo(s.createdAt)}</span></span><span class="stage-cta" aria-hidden="true">›</span></button>`;
+      return `<button class="stage-card" type="button" data-stage-id="${esc(s.id)}"><span class="stage-main"><span class="stage-name">${esc(s.name)}</span><span class="stage-meta">${meta}</span><span class="stage-sub">${sub} · ${fmtAgo(s.createdAt)}</span></span><span class="stage-cta" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-chev"/></svg></span></button>`;
     })
     .join('');
 }

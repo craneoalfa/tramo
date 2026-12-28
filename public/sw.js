@@ -1,10 +1,15 @@
 // Service worker de Tramo: guarda la app en el celular para abrirla sin internet.
-const CACHE = 'tramo-v4';
+const CACHE = 'tramo-v5';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
+  './fonts/barlow-400.woff2',
+  './fonts/barlow-500.woff2',
+  './fonts/barlow-600.woff2',
+  './fonts/barlowcondensed-600.woff2',
+  './fonts/barlowcondensed-700.woff2',
   './js/app.js',
   './js/curves.js',
   './js/geo.js',

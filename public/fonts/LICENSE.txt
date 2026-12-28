@@ -1,0 +1,15 @@
+Fuentes de Tramo
+================
+
+Barlow y Barlow Condensed
+Por Jeremy Tribby (https://github.com/jpt/barlow).
+Licencia: SIL Open Font License 1.1 (https://openfontlicense.org).
+Los archivos .woff2 de esta carpeta son el subconjunto latino que publica
+Google Fonts. Van guardados aquí para que Tramo se vea igual sin internet.
+
+Archivos:
+  barlow-400.woff2            texto normal
+  barlow-500.woff2            texto medio
+  barlow-600.woff2            texto seminegrita, títulos y botones
+  barlowcondensed-600.woff2   rótulos, etiquetas y textos de maniobra
+  barlowcondensed-700.woff2   cifras grandes del tablero

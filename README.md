@@ -46,7 +46,7 @@ Así se abre a pantalla completa, como una app normal, y funciona sin internet.
 1. Con la página abierta, toca el botón **Compartir** (el cuadradito con la flecha hacia arriba, abajo
    o arriba según la versión de iOS).
 2. Baja y toca **Agregar a pantalla de inicio**.
-3. Toca **Agregar**. Aparece el ícono de Tramo (flecha amarilla) en tu pantalla de inicio.
+3. Toca **Agregar**. Aparece el ícono de Tramo (placa naranja con la flecha) en tu pantalla de inicio.
 
 **Android (Chrome):**
 1. Toca el menú **⋮** (tres puntos, arriba a la derecha).
@@ -118,7 +118,7 @@ puedo calcular la ruta») y no pasa nada más: tus tramos de rally siguen funcio
   «Sigue recto», «En la rotonda, toma la salida 2») y el **número grande** dice a cuánto queda
   («200 m», «1,2 km», «Ahora»). Debajo, el nombre de la calle, si se conoce.
 - **En el medio:** el mapa grande, con la ruta en **línea celeste**, tu posición en el centro (el
-  punto blanco con borde amarillo) y el mapa moviéndose contigo.
+  punto blanco con borde naranja) y el mapa moviéndose contigo.
 - **Abajo:** **falta** (distancia que queda), **tiempo** (cuánto vas a tardar), **llegada** (la hora
   a la que llegarías) y **km/h** (tu velocidad).
 - **Arriba a la derecha:** la señal del GPS («GPS ±8 m»). Si dice «Buscando GPS…», espera unos
@@ -130,7 +130,7 @@ puedo calcular la ruta») y no pasa nada más: tus tramos de rally siguen funcio
 |---|---|
 | Falta más de medio kilómetro para la próxima maniobra | «Sigue recto 1 kilómetro» (lo dice una vez) |
 | Faltan unos 250 metros | «En 250 metros, gira a la derecha» |
-| Faltan unos 50 metros | «Gira a la derecha» (la tarjeta se ilumina en amarillo: **¡AHORA!**) |
+| Faltan unos 50 metros | «Gira a la derecha» (la tarjeta se pinta de naranja: **¡AHORA!**) |
 | Rotondas | «En la rotonda, toma la salida 2» |
 | Llegada | «Llegaste a tu destino» |
 | Te sales de la ruta | «Te saliste de la ruta» y, si hay internet, «Buscando otra ruta» → «Nueva ruta lista» |
@@ -181,7 +181,7 @@ Al llegar (o al tocar **Terminar**) ves el resumen: recorrido, tiempo, velocidad
 
 La idea es recorrer el tramo despacio y con calma para que Tramo aprenda las curvas.
 
-1. En la pantalla de inicio toca **Rally: tramos, copiloto y telemetría ›** y luego **Grabar un tramo**.
+1. En la pantalla de inicio toca **Rally** y luego **Grabar un tramo**.
 2. Escribe un nombre (ejemplo: «Vía La Calera»).
 3. Toca **Empezar a grabar**. Tramo pide permiso de ubicación si aún no lo diste.
 4. Recorre el tramo completo. Arranca desde donde empieza el tramo y párate donde termina. En
@@ -207,7 +207,7 @@ por voz como cualquier otro tramo.
 
 ### Paso a paso
 
-1. En la pantalla de inicio toca **Rally: tramos, copiloto y telemetría ›**. Baja hasta la tarjeta **«Dibuja la ruta sin manejar»** y toca **Dibujar una ruta**.
+1. En la pantalla de inicio toca **Rally**. Baja hasta el panel **«Dibuja la ruta sin manejar»** y toca **Dibujar una ruta**.
 2. Si es la primera vez, el navegador te pide permiso de ubicación: es para centrar el mapa donde
    estás. Toca **Permitir**. (Si no lo das, el mapa arranca en otro lado; igual puedes arrastrarlo y dibujar.)
 3. Elige cómo quieres dibujar con los dos botones debajo del mapa:
@@ -428,7 +428,37 @@ acelerómetro: es normal.
 
 ---
 
-## 11. Cómo funciona (para curiosos)
+## 11. Diseño: «tablero y roadbook»
+
+Tramo se ve como un instrumento de navegación, no como una app genérica: la precisión de un
+tablero de auto y la claridad de un roadbook de rally.
+
+- **Por qué:** en la calle uno mira la pantalla de reojo, con sol o de noche. Por eso el fondo es
+  grafito mate (sin brillos ni degradados), las líneas son de 1 px y lo que importa (próximo giro,
+  distancia que falta, velocidad) va en números grandes y condensados que se leen de un vistazo.
+- **Letras propias, sin internet:** los números y rótulos usan **Barlow Condensed** y los textos
+  **Barlow** (hechas a partir de la señalización de carretera). Las fuentes van guardadas en
+  `public/fonts/` (licencia libre OFL, ver `public/fonts/LICENSE.txt`) y el service worker las
+  guarda, para que la app se vea igual en modo avión. Las cifras son tabulares: los números no
+  bailan cuando cambian.
+- **Color con oficio:**
+  - **Naranja** (`#ff6a1f`): la acción y el próximo giro. Botones principales, flecha de maniobra y
+    distancia grande. Cuando toca girar, la tarjeta entera se pinta de naranja con letra oscura.
+  - **Celeste** (`#35c2f0`): el trazado y los datos. La ruta en el mapa y la telemetría.
+  - **Verde** (`#3fd27f`): listo y velocidad. GPS con señal, destino elegido, ritmo.
+  - **Rojo** (`#ff4d42`): freno y peligro. Terminar, grabar, «Muy rápido: frena».
+  - **Amarillo** (`#ffd23f`): cuidado. El aviso «Tú mandas», «Fuera de ruta», «Sin señal».
+- **Detalles de instrumento:** los datos viven en tablillas de una pieza con líneas de 1 px entre
+  celdas; las barras de avance llevan marcas de escala; cada panel abre con un rótulo corto y una
+  regla de marcas finas. Los íconos son propios, dibujados en SVG (flechas de giro, bandera,
+  micrófono, medidor, ruta); no hay emojis en la interfaz.
+- **Lo táctil manda:** los botones siguen siendo grandes (48–68 px de alto) y nada invita a tocar la
+  pantalla manejando. El aviso «Tú mandas» va arriba en la pantalla de inicio, como una etiqueta de
+  seguridad. Todo funciona igual en vertical y en horizontal.
+
+---
+
+## 12. Cómo funciona (para curiosos)
 
 - **Detección de curvas:** el recorrido grabado se re-muestrea cada 5 m y se suaviza. Se calcula la
   curvatura a lo largo del camino; donde la curvatura supera un umbral hay una curva. El grado 1–6 sale
@@ -468,9 +498,10 @@ acelerómetro: es normal.
 ```
 public/                 la app (se publica esta carpeta)
   index.html            todas las pantallas (una sola página)
-  styles.css            estilos (tema oscuro, grande, retrato y horizontal)
+  styles.css            estilos (tablero oscuro: Barlow, líneas finas, colores de señal)
   manifest.webmanifest  datos para instalar la app
   sw.js                 service worker (funciona sin internet)
+  fonts/                fuentes Barlow y Barlow Condensed (woff2, libres, guardadas aquí)
   icons/                íconos de la app
   js/
     app.js              controlador de pantallas y flujos

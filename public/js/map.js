@@ -465,7 +465,7 @@ export class TramoMap {
     }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#101820';
+    ctx.fillStyle = '#101114';
     ctx.fillRect(0, 0, w, h);
 
     // Mapa (teselas).
@@ -486,18 +486,18 @@ export class TramoMap {
         if (img) {
           ctx.drawImage(img, sx, sy, size, size);
         } else {
-          ctx.fillStyle = '#16222e';
+          ctx.fillStyle = '#191b1f';
           ctx.fillRect(sx + 1, sy + 1, size - 2, size - 2);
         }
       }
     }
 
     // Trazo de la grabación en curso.
-    if (this.track.length > 1) this._poly(this.track, '#ffc83d', 4);
+    if (this.track.length > 1) this._poly(this.track, '#ff6a1f', 4);
 
     // Ruta.
     if (this.route.length > 1) {
-      this._poly(this.route, this.opts.routeColor || '#ffc83d', this.opts.routeWidth || (this.opts.thin ? 3.5 : 4));
+      this._poly(this.route, this.opts.routeColor || '#ff6a1f', this.opts.routeWidth || (this.opts.thin ? 3.5 : 4));
     }
 
     // Puntos editables.
@@ -507,17 +507,17 @@ export class TramoMap {
         const sel = i === this.selected;
         ctx.beginPath();
         ctx.arc(x, y, sel ? 9 : 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = sel ? '#ffffff' : '#ffc83d';
+        ctx.fillStyle = sel ? '#ffffff' : '#ff6a1f';
         ctx.fill();
         ctx.lineWidth = sel ? 3 : 2;
-        ctx.strokeStyle = sel ? '#ffc83d' : '#0b0f14';
+        ctx.strokeStyle = sel ? '#ff6a1f' : '#0b0f14';
         ctx.stroke();
       }
     } else if (this.route.length) {
       const [sx, sy] = this.toScreen(this.route[0].lat, this.route[0].lon);
       ctx.beginPath();
       ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#35d07f';
+      ctx.fillStyle = '#3fd27f';
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#0b0f14';
@@ -544,7 +544,7 @@ export class TramoMap {
       ctx.strokeStyle = 'rgba(5,8,12,0.75)';
       ctx.lineWidth = 8;
       ctx.stroke();
-      ctx.strokeStyle = '#5fe3ff';
+      ctx.strokeStyle = '#35c2f0';
       ctx.lineWidth = 4;
       ctx.stroke();
     }
@@ -557,7 +557,7 @@ export class TramoMap {
       ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#ffc83d';
+      ctx.strokeStyle = '#ff6a1f';
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(x, y, 2.4, 0, Math.PI * 2);

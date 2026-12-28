@@ -103,7 +103,11 @@ export class Voice {
     const synth = window.speechSynthesis;
     const utt = new window.SpeechSynthesisUtterance(item.text);
     utt.lang = this.voice ? this.voice.lang : 'es-CO';
-    if (this.voice) utt.voice = this.voice;
+    try {
+      if (this.voice) utt.voice = this.voice;
+    } catch {
+      /* Si el navegador no acepta la voz elegida, se queda la del idioma. */
+    }
     utt.rate = 1.05;
     utt.pitch = 1;
     utt.volume = 1;

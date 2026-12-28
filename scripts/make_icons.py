@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Genera los íconos PNG de Tramo sin dependencias externas.
 
-Dibuja la marca (cuadro ámbar con una curva y flecha) con supermuestreo
+Dibuja la marca (placa naranja con giro a la derecha y una marca de ruta) con supermuestreo
 para suavizar los bordes. Uso: python3 scripts/make_icons.py
 """
 import math
@@ -10,8 +10,8 @@ import struct
 import zlib
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'icons')
-AMBER = (255, 200, 61)
-DARK = (21, 17, 10)
+AMBER = (255, 106, 31)
+DARK = (16, 17, 19)
 
 
 def write_png(path, w, h, rgba):
@@ -76,7 +76,7 @@ def render(size, maskable=False, rounded=True, ss=2):
     out = bytearray(size * size * 4)
     step = 64.0 / size
     sub = 1.0 / ss
-    radius = 14.0
+    radius = 8.0
     for y in range(size):
         for x in range(size):
             bg = 0
@@ -92,13 +92,15 @@ def render(size, maskable=False, rounded=True, ss=2):
                     du, dv = to_design(u, v)
                     hit = (
                         # poste vertical
-                        in_capsule(du, dv, 14, 52, 14, 34, 4.6)
-                        # curva de 90 grados (centro 32,34  radio 18)
-                        or in_arc(du, dv, 32, 34, 18, 4.6, 180, 270)
+                        in_capsule(du, dv, 25, 55, 25, 36, 3.75)
+                        # curva de 90 grados (centro 36,43  radio 11)
+                        or in_arc(du, dv, 36, 43, 11, 3.75, 180, 270)
                         # tramo horizontal
-                        or in_capsule(du, dv, 32, 16, 40, 16, 4.6)
+                        or in_capsule(du, dv, 36, 32, 42, 32, 3.75)
                         # punta de flecha
-                        or in_tri(du, dv, ((34, 4.5), (52, 16), (34, 27.5)))
+                        or in_tri(du, dv, ((38, 20.5), (54, 32.4), (38, 44.3)))
+                        # marca corta de ruta (abajo a la izquierda)
+                        or in_capsule(du, dv, 11, 55, 19, 55, 2.0)
                     )
                     if hit:
                         fg += 1

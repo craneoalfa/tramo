@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tramo — GPS, copiloto de rally y telemetría</title>
   <meta name="description" content="Tramo: GPS normal con voz paso a paso («en 200 metros, gira a la derecha»), y también copiloto de rally y telemetría para tus recorridos en carro. Graba un tramo, corre las curvas con voz y mira tu velocidad y fuerzas G. Los tramos funcionan sin internet.">
-  <meta name="theme-color" content="#070a0f">
+  <meta name="theme-color" content="#0d0e10">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,22 +15,34 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/barlowcondensed-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <!-- Íconos reutilizables -->
+  <!-- Íconos propios de Tramo. Trazo parejo, sin relleno salvo las flechas de maniobra. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <symbol id="i-left" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M70 90 V48 Q70 24 46 24 H30"/><path d="M40 6 L16 24 L40 42"/></g></symbol>
-    <symbol id="i-right" viewBox="0 0 100 100"><g transform="translate(100 0) scale(-1 1)" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M70 90 V48 Q70 24 46 24 H30"/><path d="M40 6 L16 24 L40 42"/></g></symbol>
-    <symbol id="i-straight" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M50 90 V24"/><path d="M26 48 L50 20 L74 48"/></g></symbol>
-    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></g></symbol>
-    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 L22 20 H2 Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></g></symbol>
-    <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h12l-2.5 4 2.5 4H5"/></g></symbol>
-    <symbol id="i-arrive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h12l-3 4.5 3 4.5H6"/></g></symbol>
-    <symbol id="i-round" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path d="M50 90 V68"/><path d="M50 68 A24 24 0 1 1 74 44"/><path d="M58 58 L74 44 L90 58"/></g></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
-    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></symbol>
+    <!-- Maniobras (100 x 100) -->
+    <symbol id="i-straight" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="round"><path d="M50 94 V36"/></g><path d="M21 40 L50 9 L79 40 Z" fill="currentColor"/></symbol>
+    <symbol id="i-left" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="round"><path d="M64 94 V52 Q64 34 46 34 H32"/></g><path d="M36 11 L6 34 L36 57 Z" fill="currentColor"/></symbol>
+    <symbol id="i-right" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="round"><path d="M36 94 V52 Q36 34 54 34 H68"/></g><path d="M64 11 L94 34 L64 57 Z" fill="currentColor"/></symbol>
+    <symbol id="i-round" viewBox="0 0 100 100"><g fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="butt" stroke-linejoin="round"><path d="M46 94 V72"/><path d="M46 72 A22 22 0 1 1 68 50"/></g><path d="M68 34 L94 50 L68 66 Z" fill="currentColor"/></symbol>
+    <symbol id="i-arrive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 21.5V2.5"/></g><path d="M6 3.5 H19 L15.6 8.5 L19 13.5 H6 Z" fill="currentColor"/></symbol>
+
+    <!-- Interfaz (24 x 24) -->
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 7h7M15.5 7h5M3.5 12h2M10 12h10.5M3.5 17h10M18.5 17h2"/></g><circle cx="13" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7.8" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.2" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.2 L22.3 20.4 H1.7 Z"/><path d="M12 9.4v4.8"/><path d="M12 17.2v.2"/></g></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"><path d="M5.5 21.5V2.5"/></g><path d="M5.5 3.5 H19 L15.6 8.5 L19 13.5 H5.5 Z" fill="currentColor"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.2 11.2a6.8 6.8 0 0 0 13.6 0M12 18v3.2M8.5 21.2h7"/></g></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.8 4.6 L7.4 12 L14.8 19.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.2 4.6 L16.6 12 L9.2 19.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.2 L9 3.6 L15 6.2 L21 3.6 V17.8 L15 20.4 L9 17.8 L3 20.4 Z"/><path d="M9 3.6 V17.8 M15 6.2 V20.4"/></g></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21.4 C12 21.4 19 14.6 19 9.4 A7 7 0 0 0 5 9.4 C5 14.6 12 21.4 12 21.4 Z"/><circle cx="12" cy="9.4" r="2.4"/></g></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.4 17.2 A9.4 9.4 0 1 1 20.6 17.2"/><path d="M12 13 L16.2 8"/></g><circle cx="12" cy="13.6" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 5.5h3.4a3.6 3.6 0 0 1 0 7.2h-2a3.6 3.6 0 0 0 0 7.2H16"/></g><circle cx="6" cy="5.5" r="2.3" fill="currentColor"/><circle cx="18" cy="19.9" r="2.3" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3.2 V15.4"/><path d="M7.2 10.8 L12 15.6 L16.8 10.8"/><path d="M4 20.2 H20"/></g></symbol>
   </svg>
 
   <div id="app">
@@ -40,11 +52,11 @@
       <header class="home-top">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#ffc83d"/><path d="M14 52 V34 Q14 16 32 16 H40" fill="none" stroke="#15110a" stroke-width="8" stroke-linecap="round"/><path d="M36 6 L50 16 L36 26" fill="none" stroke="#15110a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#ff6a1f"/><path d="M25 55 V43 Q25 32 36 32 H42" fill="none" stroke="#101113" stroke-width="7.5" stroke-linecap="butt"/><path d="M38 20 L54 32.4 L38 44.8 Z" fill="#101113"/><path d="M11 55 H19" fill="none" stroke="#101113" stroke-width="4"/></svg>
           </span>
           <div>
             <h1 class="brand-name">Tramo</h1>
-            <p class="brand-tag">Tu GPS y copiloto de rally</p>
+            <p class="brand-tag">GPS y copiloto de rally</p>
           </div>
         </div>
         <button class="icon-btn" id="btn-settings" aria-label="Ajustes" title="Ajustes">
@@ -53,21 +65,28 @@
       </header>
 
       <div class="stack">
-        <div class="card safety-card">
-          <svg class="safety-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>
-          <p><strong>Tú mandas.</strong> Tramo te ayuda a leer el camino, pero no reemplaza tus ojos. Nada de tocar la pantalla manejando: elige el destino y toca «Empezar ruta» antes de arrancar; al llegar, toca «Terminar».</p>
+        <div class="notice" role="note">
+          <svg class="notice-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>
+          <p><strong>Tú mandas.</strong> El GPS te lee el camino, pero tus ojos mandan. Elige el destino y toca «Empezar ruta» antes de arrancar. Nada de tocar la pantalla manejando.</p>
         </div>
 
-        <div class="card gps-card">
+        <div class="panel dest-panel">
+          <div class="panel-head" aria-hidden="true">
+            <span class="eyebrow">Destino</span>
+            <span class="scale-ticks"></span>
+          </div>
           <h2 class="gps-q">¿A dónde vas?</h2>
           <label class="field-label" for="gps-dest">Lugar o dirección</label>
           <div class="gps-search">
             <input id="gps-dest" class="input gps-input" type="search" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="search" placeholder="Ej.: Calle 26 # 68, Bogotá">
             <button class="btn btn-secondary gps-search-btn" id="btn-gps-search" type="button">Buscar</button>
           </div>
-          <p class="hint" id="gps-hint">Escribe un lugar o una dirección y toca «Buscar». Con internet, Tramo calcula la ruta por las calles y te guía con voz.</p>
+          <p class="hint" id="gps-hint">Escribe un lugar o una dirección y toca «Buscar». Con internet, Tramo arma la ruta por las calles y te habla en cada giro.</p>
           <div id="gps-results" class="gps-results" role="listbox" aria-label="Resultados de la búsqueda"></div>
-          <button class="btn btn-secondary gps-map-toggle" id="btn-gps-map" type="button" aria-expanded="false">O toca un punto en el mapa</button>
+          <button class="btn btn-secondary gps-map-toggle" id="btn-gps-map" type="button" aria-expanded="false">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-map"/></svg>
+            O toca un punto en el mapa
+          </button>
           <div id="gps-pick-wrap" class="gps-pick" hidden>
             <div class="map-box gps-pick-map">
               <canvas id="gps-pick-canvas" class="map-canvas" aria-label="Mapa para elegir el destino"></canvas>
@@ -77,14 +96,24 @@
           </div>
           <div class="alert-box" id="gps-error" role="alert" hidden></div>
           <div class="gps-chosen" id="gps-chosen" hidden>
-            <span class="gps-chosen-tag">Tu destino</span>
-            <strong id="gps-chosen-name">—</strong>
-            <span class="muted small" id="gps-chosen-addr"></span>
+            <svg class="gps-chosen-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"/></svg>
+            <span class="gps-chosen-body">
+              <span class="gps-chosen-tag">Tu destino</span>
+              <strong id="gps-chosen-name">—</strong>
+              <span class="muted small" id="gps-chosen-addr"></span>
+            </span>
           </div>
           <button class="btn btn-primary btn-xl gps-go" id="btn-gps-start" type="button" disabled>Empezar ruta</button>
         </div>
 
-        <button class="btn btn-secondary btn-xl gps-more" id="btn-go-rally" type="button">Rally: tramos, copiloto y telemetría ›</button>
+        <button class="rally-entry" id="btn-go-rally" type="button">
+          <span class="rally-entry-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-flag"/></svg></span>
+          <span class="rally-entry-main">
+            <strong>Rally</strong>
+            <span>Tramos, copiloto, telemetría y rutas dibujadas</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
 
         <p class="fineprint">Calles y búsqueda: © OpenStreetMap · Nominatim · OSRM. Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
       </div>
@@ -93,14 +122,14 @@
     <!-- ============ RALLY: TRAMOS Y MODOS ============ -->
     <section class="screen" id="s-rally" aria-label="Rally">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Rally</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
         <p class="muted rally-lead">Tus tramos y los modos de rally. El GPS normal está en la pantalla de inicio.</p>
 
-        <div class="card mode-card">
+        <div class="panel mode-card">
           <div class="mode-head">
             <span class="badge badge-amber">Modo copiloto</span>
             <h2>Graba una vez. Corre con voz.</h2>
@@ -118,29 +147,32 @@
         </div>
         <div id="stages-list" class="stage-list"></div>
 
-        <div class="card mode-card">
+        <div class="panel mode-card">
           <div class="mode-head">
             <span class="badge badge-cyan">Modo telemetría</span>
             <h2>Velocidad, fuerzas G y frenadas.</h2>
           </div>
           <p class="muted">Mide tu pasada y al final te da el resumen. Si eliges un tramo, compara tu velocidad en cada curva con la vez anterior.</p>
           <button class="btn btn-cyan btn-xl" id="btn-go-telemetry">
-            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gauge"/></svg>
             Iniciar telemetría
           </button>
         </div>
 
-        <div class="card mode-card">
+        <div class="panel mode-card">
           <div class="mode-head">
             <span class="badge badge-cyan">Ruta dibujada</span>
             <h2>Dibuja la ruta sin manejar.</h2>
           </div>
           <p class="muted">Marca puntos en el mapa o dibuja el recorrido con el dedo. Tramo saca las curvas igual que con un tramo grabado, y después lo puedes correr con el copiloto por voz.</p>
-          <button class="btn btn-secondary btn-xl" id="btn-go-draw">Dibujar una ruta</button>
+          <button class="btn btn-secondary btn-xl" id="btn-go-draw">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-route"/></svg>
+            Dibujar una ruta
+          </button>
         </div>
 
-        <details class="card howto">
-          <summary>¿Cómo funciona Tramo?</summary>
+        <details class="panel howto">
+          <summary><span>¿Cómo funciona Tramo?</span><span class="howto-mark" aria-hidden="true"></span></summary>
           <ol>
             <li><strong>GPS normal.</strong> En la pantalla de inicio escribe un lugar o toca un punto en el mapa. Tramo calcula la ruta por las calles (con internet) y te guía con voz: «en 200 metros, gira a la derecha», «llegaste a tu destino».</li>
             <li><strong>Graba un tramo.</strong> Maneja el recorrido una vez con la app grabando. Tramo guarda un punto cada 5 metros y saca las curvas.</li>
@@ -152,22 +184,22 @@
           <p class="hint">Las notas son una ayuda: 1 es la curva más cerrada y 6 la más suave. «Recto» marca los tramos largos sin curva. Ojo con curvas que cierran más de lo que parecía o con el piso mojado.</p>
         </details>
 
-        <p class="fineprint">Tramo 1.1 · Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
+        <p class="fineprint">Tramo 1.2 · Tus datos se quedan en este celular. No es un dispositivo de seguridad: maneja con cuidado y respeta las normas de tránsito.</p>
       </div>
     </section>
 
     <!-- ============ GPS: EN MARCHA ============ -->
     <section class="screen screen-run" id="s-gps-run" aria-label="GPS en marcha">
       <header class="run-top">
-        <span class="rec-pill pill-green"><span class="dot dot-live-green"></span> GPS</span>
+        <span class="rec-pill pill-green"><span class="dot dot-live-green"></span>GPS</span>
         <span class="run-top-name" id="gps-name"></span>
         <span class="gps-pill" id="gps-gps">Buscando GPS…</span>
       </header>
       <div class="run-main gps-main">
         <section class="next-card gps-next" id="gps-next-card" aria-live="polite">
-          <div class="next-state" id="gps-state">SIGUIENTE</div>
+          <div class="next-state"><span class="next-led" aria-hidden="true"></span><span id="gps-state">SIGUIENTE</span></div>
           <div class="next-row">
-            <span class="next-arrow" id="gps-arrow"><svg viewBox="0 0 100 100"><use href="#i-straight"/></svg></span>
+            <span class="next-arrow" id="gps-arrow"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-straight"/></svg></span>
             <span class="next-note" id="gps-instr">—</span>
           </div>
           <div class="next-dist" id="gps-dist">—</div>
@@ -187,19 +219,19 @@
       </div>
       <footer class="run-foot">
         <div class="progress" aria-hidden="true"><span id="gps-progress"></span></div>
-        <button class="btn btn-danger btn-xl" id="btn-gps-stop">Terminar</button>
+        <button class="btn btn-danger btn-xl" id="btn-gps-stop"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stop"/></svg>Terminar</button>
       </footer>
     </section>
 
     <!-- ============ GPS: LLEGADA ============ -->
     <section class="screen" id="s-gps-done" aria-label="Llegada">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1 id="gd-heading">Llegada</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-green" id="gd-badge">Destino</span>
           <h2 id="gd-title">—</h2>
           <p class="muted" id="gd-sub">—</p>
@@ -210,7 +242,8 @@
           <div class="tile"><span class="tile-val" id="gd-avg">—</span><span class="tile-lab">vel. promedio</span></div>
           <div class="tile"><span class="tile-val" id="gd-max">—</span><span class="tile-lab">vel. máxima</span></div>
         </div>
-        <div class="card" id="gd-save-card">
+        <div class="panel" id="gd-save-card">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Rally</span><span class="scale-ticks"></span></div>
           <h2>¿Guardar la ruta?</h2>
           <p class="hint" id="gd-save-hint">Puedes guardar esta ruta como un tramo de rally. Queda en «Rally» para correrla con el copiloto por voz y descargar su mapa para usarla sin internet.</p>
           <button class="btn btn-secondary btn-xl" id="btn-gd-save" type="button">Guardar como tramo</button>
@@ -223,17 +256,18 @@
     <!-- ============ GRABAR: PREPARACIÓN ============ -->
     <section class="screen" id="s-record-prep" aria-label="Grabar un tramo">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Grabar un tramo</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card">
+        <div class="panel">
           <label class="field-label" for="rec-name">Nombre del tramo</label>
           <input id="rec-name" class="input" type="text" maxlength="40" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Tramo sin nombre">
           <p class="hint">Por ejemplo: «Ruta a la finca» o «Vuelta al parque».</p>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Chequeo previo</span><span class="scale-ticks"></span></div>
           <h2>Antes de arrancar</h2>
           <ul class="checklist">
             <li>Maneja el recorrido una vez, sin afán. Tramo guarda un punto cada 5 metros y detecta las curvas solo.</li>
@@ -251,7 +285,7 @@
     <!-- ============ GRABAR: EN MARCHA ============ -->
     <section class="screen screen-run" id="s-record-run" aria-label="Grabando">
       <header class="run-top">
-        <span class="rec-pill pill-amber"><span class="dot dot-rec"></span> GRABANDO</span>
+        <span class="rec-pill pill-amber"><span class="dot dot-rec"></span>GRABANDO</span>
         <span class="run-top-name" id="rec-run-name"></span>
         <span class="gps-pill" id="rec-gps">Buscando GPS…</span>
       </header>
@@ -272,19 +306,19 @@
         <div class="run-alert" id="rec-alert" role="alert" hidden><span id="rec-alert-text"></span></div>
       </div>
       <footer class="run-foot">
-        <button class="btn btn-danger btn-xl" id="btn-rec-stop">Terminar y guardar</button>
+        <button class="btn btn-danger btn-xl" id="btn-rec-stop"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stop"/></svg>Terminar y guardar</button>
       </footer>
     </section>
 
     <!-- ============ GRABAR: LISTO ============ -->
     <section class="screen" id="s-record-done" aria-label="Tramo guardado">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Guardado</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge" id="rd-badge">Listo</span>
           <h2 id="rd-name">—</h2>
           <p class="muted" id="rd-meta">—</p>
@@ -295,7 +329,8 @@
           <div class="tile"><span class="tile-val" id="rd-curves">—</span><span class="tile-lab">curvas</span></div>
           <div class="tile"><span class="tile-val" id="rd-notes">—</span><span class="tile-lab">notas</span></div>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Roadbook</span><span class="scale-ticks"></span></div>
           <h2>Notas que detectó Tramo</h2>
           <ol class="notes-list" id="rd-notes-list"></ol>
           <p class="hint">1 = cerrada, 6 = suave. Revisa que las curvas tengan sentido antes de correrlo; si algo no te cuadra, vuelve a grabar o a dibujar el tramo.</p>
@@ -308,12 +343,12 @@
     <!-- ============ DETALLE DEL TRAMO ============ -->
     <section class="screen" id="s-stage" aria-label="Detalle del tramo">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Tramo</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-amber" id="sd-badge">Tramo grabado</span>
           <h2 id="sd-name">—</h2>
           <p class="muted" id="sd-meta">—</p>
@@ -322,7 +357,8 @@
           <canvas id="sd-canvas" class="map-canvas" aria-hidden="true"></canvas>
           <span class="map-attr">© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)</span>
         </div>
-        <div class="card" id="sd-last" hidden>
+        <div class="panel" id="sd-last" hidden>
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Última pasada</span><span class="scale-ticks"></span></div>
           <h2>Tu última pasada</h2>
           <p class="big-line" id="sd-last-body">—</p>
           <p class="hint" id="sd-last-hint"></p>
@@ -331,17 +367,22 @@
           <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg>
           Correr con copiloto
         </button>
-        <button class="btn btn-secondary btn-xl" id="btn-sd-tele">
-          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>
+        <button class="btn btn-cyan btn-xl" id="btn-sd-tele">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gauge"/></svg>
           Telemetría con este tramo
         </button>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Sin internet</span><span class="scale-ticks"></span></div>
           <h2>Mapa sin internet</h2>
           <p class="hint" id="sd-offline-info">—</p>
-          <button class="btn btn-secondary btn-xl" id="btn-sd-offline" type="button">Descargar mapa del tramo</button>
+          <button class="btn btn-secondary btn-xl" id="btn-sd-offline" type="button">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+            Descargar mapa del tramo
+          </button>
           <button class="btn btn-secondary btn-xl" id="btn-sd-edit" type="button" hidden>Editar ruta dibujada</button>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Roadbook</span><span class="scale-ticks"></span></div>
           <h2>Notas del tramo</h2>
           <ol class="notes-list" id="sd-notes"></ol>
           <p class="hint">1 = cerrada, 6 = suave. La velocidad de la derecha es con la que pasaste esa curva la última vez.</p>
@@ -356,18 +397,19 @@
     <!-- ============ COPILOTO: PREPARACIÓN ============ -->
     <section class="screen" id="s-copilot-prep" aria-label="Copiloto">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Copiloto</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-amber">Modo copiloto</span>
           <h2 id="cp-prep-name">—</h2>
           <p class="muted" id="cp-prep-meta">—</p>
           <p class="hint" id="cp-prep-last"></p>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Voz</span><span class="scale-ticks"></span></div>
           <h2>Así te va a hablar</h2>
           <div class="voice-demo">
             <p>«Izquierda 3 en 80 metros»</p>
@@ -380,7 +422,8 @@
             Probar la voz
           </button>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Chequeo previo</span><span class="scale-ticks"></span></div>
           <h2>Antes de arrancar</h2>
           <ul class="checklist">
             <li>Arranca desde el mismo punto donde grabaste el tramo.</li>
@@ -398,15 +441,15 @@
     <!-- ============ COPILOTO: EN MARCHA ============ -->
     <section class="screen screen-run" id="s-copilot-run" aria-label="Copiloto en marcha">
       <header class="run-top">
-        <span class="rec-pill pill-amber"><span class="dot dot-live"></span> COPILOTO</span>
+        <span class="rec-pill pill-amber"><span class="dot dot-live"></span>COPILOTO</span>
         <span class="run-top-name" id="cp-run-name"></span>
         <span class="gps-pill" id="cp-gps">Buscando GPS…</span>
       </header>
       <div class="run-main copilot-main">
         <section class="next-card" id="cp-next-card" aria-live="polite">
-          <div class="next-state" id="cp-state">SIGUIENTE</div>
+          <div class="next-state"><span class="next-led" aria-hidden="true"></span><span id="cp-state">SIGUIENTE</span></div>
           <div class="next-row">
-            <span class="next-arrow" id="cp-arrow"><svg viewBox="0 0 100 100"><use href="#i-straight"/></svg></span>
+            <span class="next-arrow" id="cp-arrow"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#i-straight"/></svg></span>
             <span class="next-note" id="cp-note">—</span>
           </div>
           <div class="next-dist" id="cp-dist">—</div>
@@ -426,19 +469,19 @@
       </div>
       <footer class="run-foot">
         <div class="progress" aria-hidden="true"><span id="cp-progress"></span></div>
-        <button class="btn btn-danger" id="btn-cp-stop">Terminar</button>
+        <button class="btn btn-danger" id="btn-cp-stop"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stop"/></svg>Terminar</button>
       </footer>
     </section>
 
     <!-- ============ COPILOTO: RESUMEN ============ -->
     <section class="screen" id="s-copilot-done" aria-label="Resumen del copiloto">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1 id="cd-heading">Meta</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-green" id="cd-badge">Meta</span>
           <h2 id="cd-title">—</h2>
           <p class="muted" id="cd-sub">—</p>
@@ -449,7 +492,7 @@
           <div class="tile"><span class="tile-val" id="cd-avg">—</span><span class="tile-lab">vel. promedio</span></div>
           <div class="tile"><span class="tile-val" id="cd-curves">—</span><span class="tile-lab">curvas pasadas</span></div>
         </div>
-        <div class="card"><p class="big-line" id="cd-note">—</p></div>
+        <div class="panel"><p class="big-line" id="cd-note">—</p></div>
         <button class="btn btn-primary btn-xl" id="btn-cd-again">Repetir el tramo</button>
         <button class="btn btn-secondary btn-xl" id="btn-cd-home">Volver al inicio</button>
       </div>
@@ -458,17 +501,19 @@
     <!-- ============ TELEMETRÍA: PREPARACIÓN ============ -->
     <section class="screen" id="s-tele-prep" aria-label="Telemetría">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Telemetría</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Tramo</span><span class="scale-ticks"></span></div>
           <h2>¿En qué tramo vas a medir?</h2>
           <div class="chips" id="tele-chips" role="group" aria-label="Elige un tramo"></div>
           <p class="hint" id="tele-expl">Sin tramo: mide velocidad, fuerzas G, aceleraciones y frenadas, y cuenta las curvas al final. Si eliges un tramo, además te avisa si llegas muy rápido a una curva y compara tu velocidad con la pasada anterior.</p>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Instrumentos</span><span class="scale-ticks"></span></div>
           <h2>Qué vas a ver</h2>
           <ul class="checklist">
             <li><strong>Velocidad</strong> en grande, para leer de reojo.</li>
@@ -477,7 +522,8 @@
             <li>Al terminar: tiempo total, velocidad máxima, promedio, frenadas fuertes y curvas.</li>
           </ul>
         </div>
-        <div class="card">
+        <div class="panel">
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Chequeo previo</span><span class="scale-ticks"></span></div>
           <h2>Antes de arrancar</h2>
           <ul class="checklist">
             <li>Pon el celular firme en un soporte, con la pantalla hacia ti.</li>
@@ -486,14 +532,17 @@
           </ul>
         </div>
         <div class="alert-box" id="tele-prep-error" role="alert" hidden></div>
-        <button class="btn btn-cyan btn-xl" id="btn-tele-start">Empezar telemetría</button>
+        <button class="btn btn-cyan btn-xl" id="btn-tele-start">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gauge"/></svg>
+          Empezar telemetría
+        </button>
       </div>
     </section>
 
     <!-- ============ TELEMETRÍA: EN MARCHA ============ -->
     <section class="screen screen-run" id="s-tele-run" aria-label="Telemetría en marcha">
       <header class="run-top">
-        <span class="rec-pill pill-cyan"><span class="dot dot-live-cyan"></span> TELEMETRÍA</span>
+        <span class="rec-pill pill-cyan"><span class="dot dot-live-cyan"></span>TELEMETRÍA</span>
         <span class="run-top-name" id="tl-run-name"></span>
         <span class="gps-pill" id="tl-gps">Buscando GPS…</span>
       </header>
@@ -521,19 +570,19 @@
       </div>
       <footer class="run-foot">
         <div class="progress" aria-hidden="true"><span id="tl-progress"></span></div>
-        <button class="btn btn-danger" id="btn-tl-stop">Terminar</button>
+        <button class="btn btn-danger" id="btn-tl-stop"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stop"/></svg>Terminar</button>
       </footer>
     </section>
 
     <!-- ============ TELEMETRÍA: RESUMEN ============ -->
     <section class="screen" id="s-tele-done" aria-label="Resumen de telemetría">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Resumen</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-cyan">Telemetría</span>
           <h2 id="td-title">—</h2>
           <p class="muted" id="td-sub">—</p>
@@ -546,8 +595,9 @@
           <div class="tile"><span class="tile-val" id="td-curves">—</span><span class="tile-lab">curvas</span></div>
           <div class="tile"><span class="tile-val" id="td-dist">—</span><span class="tile-lab">distancia</span></div>
         </div>
-        <div class="card"><p class="big-line" id="td-extra">—</p></div>
-        <div class="card" id="td-curves-card" hidden>
+        <div class="panel"><p class="big-line" id="td-extra">—</p></div>
+        <div class="panel" id="td-curves-card" hidden>
+          <div class="panel-head" aria-hidden="true"><span class="eyebrow">Roadbook</span><span class="scale-ticks"></span></div>
           <h2>Tus curvas</h2>
           <p class="hint" id="td-curves-note"></p>
           <ol class="notes-list" id="td-curves-list"></ol>
@@ -560,7 +610,7 @@
     <!-- ============ DIBUJAR RUTA ============ -->
     <section class="screen" id="s-draw" aria-label="Dibujar una ruta">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1 id="draw-title">Dibujar ruta</h1>
         <span class="topbar-space"></span>
       </header>
@@ -594,18 +644,18 @@
     <!-- ============ MAPA SIN CONEXIÓN ============ -->
     <section class="screen" id="s-offline" aria-label="Mapa sin conexión">
       <header class="topbar">
-        <button class="btn-ghost back" data-back aria-label="Volver">‹ Volver</button>
+        <button class="btn-ghost back" data-back aria-label="Volver"><svg class="back-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Volver</button>
         <h1>Mapa sin conexión</h1>
         <span class="topbar-space"></span>
       </header>
       <div class="stack">
-        <div class="card hero-card">
+        <div class="panel hero-card">
           <span class="badge badge-amber">Mapa sin internet</span>
           <h2 id="off-name">—</h2>
           <p class="muted" id="off-state">—</p>
           <p class="big-line" id="off-size">—</p>
         </div>
-        <div class="card">
+        <div class="panel">
           <p id="off-explain">—</p>
           <p class="hint" id="off-rule">Descarga solo la zona de tu tramo. No es un mapa de toda la ciudad: así cuidamos el servidor gratuito del mapa.</p>
           <div id="off-progress-wrap" hidden>
@@ -614,7 +664,10 @@
           </div>
         </div>
         <div class="alert-box" id="off-error" role="alert" hidden></div>
-        <button class="btn btn-primary btn-xl" id="btn-off-download" type="button">Descargar mapa</button>
+        <button class="btn btn-primary btn-xl" id="btn-off-download" type="button">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+          Descargar mapa
+        </button>
         <button class="btn btn-danger-ghost btn-xl" id="btn-off-delete" type="button" hidden>Borrar mapa descargado</button>
         <p class="fineprint center">El mapa es de OpenTopoMap, un mapa libre y gratuito (© OpenStreetMap · SRTM · OpenTopoMap, CC-BY-SA). Para cuidarlo, Tramo descarga solo la zona pequeña de tu tramo, de a una pieza a la vez.</p>
       </div>
