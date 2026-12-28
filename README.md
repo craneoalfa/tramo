@@ -1,8 +1,11 @@
-# Tramo — tu copiloto de rally y telemetría
+# Tramo — tu GPS, copiloto de rally y telemetría
 
-Tramo es una app web (PWA) para el celular, pensada para correr un tramo de rally o una carretera
-cerrada:
+Tramo es una app web (PWA) para el celular. Sirve primero como un **GPS normal** para moverte por la
+ciudad y, además, es tu copiloto de rally y tu telemetría:
 
+- **GPS normal:** en la pantalla de inicio escribes a dónde vas (o tocas un punto en el mapa) y
+  Tramo calcula la ruta por las calles y te guía con voz, paso a paso: «en 200 metros, gira a la
+  derecha», «sigue recto 1 kilómetro», «llegaste a tu destino». Necesita internet.
 - **Modo copiloto:** grabas el recorrido una vez y Tramo detecta las curvas. En las siguientes pasadas
   te canta por voz «izquierda 3 en 80 metros» y luego «ahora», como un copiloto de rally.
 - **Modo telemetría:** mide velocidad, fuerzas G, aceleradas y frenadas fuertes, con aviso por voz
@@ -13,8 +16,11 @@ cerrada:
 - **Mapa sin conexión:** descarga la zona del mapa alrededor de un tramo (medio MB a unos pocos MB)
   y el mapa se sigue viendo en modo avión, también en el copiloto mientras conduces.
 
-Es estilo F1/estilo juego: letras grandes, colores fuertes, se lee de reojo. Funciona sin internet
-después de la primera carga y guarda todo en tu celular (no hay servidor ni cuentas).
+Los modos de rally (copiloto, telemetría, ruta dibujada y mapa sin conexión) viven en el botón
+**Rally** de la pantalla de inicio, para no estorbar al GPS normal. Letras grandes, colores fuertes,
+se lee de reojo. Los tramos, las pasadas y los mapas descargados se guardan en tu celular (no hay
+servidor ni cuentas). La app abre sin internet después de la primera carga; el GPS normal sí necesita
+internet para buscar el lugar y calcular la ruta.
 
 > **Tú mandas.** Tramo te ayuda a leer el camino, pero no reemplaza tus ojos. Nada de tocar la
 > pantalla manejando: toca antes de arrancar y después de parar. Úsala solo en vías cerradas o
@@ -77,11 +83,105 @@ de vidrio, la señal mejora). En la esquina verás «GPS ±6 m» (mientras más 
 
 ---
 
-## 3. Graba un tramo (una sola vez)
+## 3. GPS normal: «¿A dónde vas?»
+
+La pantalla de inicio de Tramo es un GPS normal. Escribes a dónde vas (o tocas un punto en el mapa),
+Tramo calcula la ruta por las calles y te guía con voz, paso a paso, como un GPS de carro.
+
+**Para este modo necesitas internet:** la búsqueda del lugar y el cálculo de la ruta se hacen con
+servicios gratuitos de OpenStreetMap. Sin internet, Tramo te lo dice en pantalla («Sin internet no
+puedo calcular la ruta») y no pasa nada más: tus tramos de rally siguen funcionando sin conexión.
+
+### Paso a paso
+
+1. Abre Tramo. Lo primero que ves es el cuadro grande **«¿A dónde vas?»**, debajo del aviso «Tú mandas».
+2. Escribe el lugar o la dirección. Por ejemplo: «Parque Simón Bolívar», «Calle 26 # 68, Bogotá» o
+   «Aeropuerto El Dorado».
+3. Toca **Buscar** (o espera un momento: Tramo también busca solo cuando terminas de escribir).
+4. Aparecen hasta 5 resultados con su nombre y la dirección. Toca el que quieras. Debajo queda la
+   tarjeta verde **«Tu destino»** con el lugar elegido.
+   - ¿No aparece? Prueba con el nombre de la calle y la ciudad. Si sigue igual, toca
+     **«O toca un punto en el mapa»**.
+5. **O toca un punto en el mapa:** toca **O toca un punto en el mapa**, mueve el mapa con el dedo
+   (con dos dedos lo acercas o alejas; en el computador sirve la rueda del mouse) y toca el punto
+   exacto a donde quieres ir. Tramo busca el nombre de ese punto y cierra el mapa. Si no lo
+   encuentra, igual sirve como «Punto en el mapa».
+6. Toca el botón grande **Empezar ruta**. La primera vez el navegador te pide permiso de ubicación:
+   elige **Permitir**. Tramo busca dónde estás, calcula la ruta por las calles y abre el mapa.
+7. Sigue las indicaciones. Manejando **no toques la pantalla**: solo escucha y mira de reojo.
+8. Cuando llegues, Tramo dice **«Llegaste a tu destino»** y pasa solo a la pantalla de llegada. Si
+   quieres cortar antes, toca **Terminar**.
+
+### Qué ves en la pantalla de ruta
+
+- **Arriba:** la próxima maniobra. La flecha y la frase te dicen qué hacer («Gira a la derecha»,
+  «Sigue recto», «En la rotonda, toma la salida 2») y el **número grande** dice a cuánto queda
+  («200 m», «1,2 km», «Ahora»). Debajo, el nombre de la calle, si se conoce.
+- **En el medio:** el mapa grande, con la ruta en **línea celeste**, tu posición en el centro (el
+  punto blanco con borde amarillo) y el mapa moviéndose contigo.
+- **Abajo:** **falta** (distancia que queda), **tiempo** (cuánto vas a tardar), **llegada** (la hora
+  a la que llegarías) y **km/h** (tu velocidad).
+- **Arriba a la derecha:** la señal del GPS («GPS ±8 m»). Si dice «Buscando GPS…», espera unos
+  segundos.
+
+### Qué te dice la voz
+
+| Cuándo | Qué escuchas |
+|---|---|
+| Falta más de medio kilómetro para la próxima maniobra | «Sigue recto 1 kilómetro» (lo dice una vez) |
+| Faltan unos 250 metros | «En 250 metros, gira a la derecha» |
+| Faltan unos 50 metros | «Gira a la derecha» (la tarjeta se ilumina en amarillo: **¡AHORA!**) |
+| Rotondas | «En la rotonda, toma la salida 2» |
+| Llegada | «Llegaste a tu destino» |
+| Te sales de la ruta | «Te saliste de la ruta» y, si hay internet, «Buscando otra ruta» → «Nueva ruta lista» |
+
+Las distancias de la voz se redondean: «en 200 metros», «en 1,2 kilómetros», «en 1 kilómetro».
+
+### Si te sales de la ruta o falla algo
+
+- **Te sales de la ruta:** la pantalla avisa «Te saliste de la ruta. Vuelve a la línea celeste». Si
+  después de unos segundos sigues lejos, Tramo pide otra ruta desde donde estás y te vuelve a guiar.
+  Si no hay internet, dice «Sin internet para otra ruta. Sigue por tu cuenta».
+- **Sin internet al empezar:** mensaje claro «Sin internet no puedo calcular la ruta» y el botón
+  queda listo para intentar otra vez.
+- **El servicio de calles no responde:** «No pude calcular la ruta» (o «El servicio de rutas tardó
+  mucho»). Tramo nunca se queda colgado: a los pocos segundos te avisa y puedes reintentar.
+- **No hay ruta en carro hasta ese punto:** «No encontré una ruta por calles». Prueba con otro lugar.
+- **El destino eres tú mismo:** «Ya estás en ese lugar».
+
+### Guardar la ruta como tramo
+
+Al llegar (o al tocar **Terminar**) ves el resumen: recorrido, tiempo, velocidad promedio y máxima.
+
+- Toca **Guardar como tramo** para guardar la ruta como un tramo de rally. Queda en **Rally → Tus
+  tramos** con la etiqueta «ruta GPS».
+- Desde ahí puedes correrla con el **copiloto por voz** (eso sí funciona sin internet) y
+  **descargar su mapa** para verlo en modo avión.
+- Toca **Ver el tramo** para abrirlo, o **Volver al inicio**.
+
+### ¿De dónde salen la búsqueda y la ruta? (y cómo se cuidan)
+
+- **Búsqueda de lugares:** Nominatim (https://nominatim.openstreetmap.org), el buscador gratuito de
+  OpenStreetMap. Tramo lo usa con moderación: máximo **1 búsqueda por segundo**, sin autocompletado
+  por tecla (espera a que termines de escribir o toca **Buscar**), pide **5 resultados** y nada más.
+- **Ruta por calles:** OSRM (https://router.project-osrm.org), el servidor de prueba gratuito de
+  OpenStreetMap. Tramo calcula **una ruta** al empezar, y solo pide otra si te sales de la ruta (con
+  una espera mínima de 9 segundos entre intentos).
+- Ninguno de los dos pide clave ni cuenta. Si algún día no responden, Tramo te lo dice y tus tramos
+  de rally siguen igual.
+- La atribución aparece en la pantalla de inicio: «Calles y búsqueda: © OpenStreetMap · Nominatim ·
+  OSRM».
+
+> **Tú mandas.** El GPS es una ayuda: mira el camino, respeta las señales y no toques la pantalla
+> manejando.
+
+---
+
+## 4. Graba un tramo (una sola vez)
 
 La idea es recorrer el tramo despacio y con calma para que Tramo aprenda las curvas.
 
-1. En la pantalla de inicio, toca **Grabar un tramo**.
+1. En la pantalla de inicio toca **Rally: tramos, copiloto y telemetría ›** y luego **Grabar un tramo**.
 2. Escribe un nombre (ejemplo: «Vía La Calera»).
 3. Toca **Empezar a grabar**. Tramo pide permiso de ubicación si aún no lo diste.
 4. Recorre el tramo completo. Arranca desde donde empieza el tramo y párate donde termina. En
@@ -99,7 +199,7 @@ Si la señal de GPS falla, Tramo te avisa en pantalla («Sin señal de GPS»). S
 
 ---
 
-## 4. Dibuja tu propia ruta (sin manejar primero)
+## 5. Dibuja tu propia ruta (sin manejar primero)
 
 Si no quieres (o no puedes) grabar el tramo manejando, dibújalo en el mapa. Tramo une los puntos
 en línea recta y saca las curvas igual que con un tramo grabado. Después lo corres con el copiloto
@@ -107,7 +207,7 @@ por voz como cualquier otro tramo.
 
 ### Paso a paso
 
-1. En la pantalla de inicio, baja hasta la tarjeta **«Dibuja la ruta sin manejar»** y toca **Dibujar una ruta**.
+1. En la pantalla de inicio toca **Rally: tramos, copiloto y telemetría ›**. Baja hasta la tarjeta **«Dibuja la ruta sin manejar»** y toca **Dibujar una ruta**.
 2. Si es la primera vez, el navegador te pide permiso de ubicación: es para centrar el mapa donde
    estás. Toca **Permitir**. (Si no lo das, el mapa arranca en otro lado; igual puedes arrastrarlo y dibujar.)
 3. Elige cómo quieres dibujar con los dos botones debajo del mapa:
@@ -135,7 +235,7 @@ Consejos para que las curvas salgan bien:
 
 ### Editar una ruta dibujada
 
-1. En el inicio, toca el tramo (lleva la etiqueta «dibujada»).
+1. En **Rally**, toca el tramo en la lista «Tus tramos» (lleva la etiqueta «dibujada»).
 2. Toca **Editar ruta dibujada**. Se abre el mismo mapa con tus puntos.
 3. En el modo **Tocar puntos** puedes:
    - **Mover un punto:** mantén el dedo en el punto y arrástralo.
@@ -153,14 +253,14 @@ Consejos para que las curvas salgan bien:
 
 ---
 
-## 5. Mapa sin conexión (para usarlo en modo avión)
+## 6. Mapa sin conexión (para usarlo en modo avión)
 
 Los tramos ya se guardan sin internet, pero el mapa (calles, relieve, nombres) se ve desde internet.
 Para verlo sin señal, **descarga la zona del mapa alrededor de un tramo**.
 
 ### Descargar el mapa de un tramo
 
-1. Abre un tramo (tócalo en el inicio). Debajo del título ves el **mapa del tramo** y la tarjeta
+1. En **Rally**, abre un tramo (tócalo en «Tus tramos»). Debajo del título ves el **mapa del tramo** y la tarjeta
    **Mapa sin internet**.
 2. Toca **Descargar mapa del tramo**.
 3. En esa pantalla verás:
@@ -225,10 +325,10 @@ gratis, sin clave, se puede mostrar y guardar una zona pequeña como esta.
 
 ---
 
-## 6. Corre con el copiloto
+## 7. Corre con el copiloto
 
-1. Desde la pantalla de inicio toca el tramo guardado (o toca **Correr con copiloto** al terminar de
-   grabarlo).
+1. En **Rally**, toca el tramo guardado en «Tus tramos» (o toca **Correr con copiloto** al terminar
+   de grabarlo, o **Ver el tramo** después de guardar una ruta del GPS).
 2. Toca **Empezar a correr**. Acomódate en el punto donde empieza la grabación.
 3. Tramo empieza a seguirte y te habla:
 
@@ -259,9 +359,9 @@ Cosas que conviene saber:
 
 ---
 
-## 7. Telemetría
+## 8. Telemetría
 
-1. En la pantalla de inicio toca **Telemetría**.
+1. En **Rally**, toca **Iniciar telemetría**.
 2. Elige si quieres medir **sin tramo** (libre) o **con un tramo** guardado. Con tramo, además te
    avisa si llegas muy rápido a una curva y guarda tu velocidad por curva; sin tramo, cuenta las
    curvas al final con lo que grabó.
@@ -288,7 +388,7 @@ acelerómetro: es normal.
 
 ---
 
-## 8. Ajustes, datos y borrar
+## 9. Ajustes, datos y borrar
 
 - En la pantalla de inicio, arriba a la derecha, está el botón de **Ajustes** (las tuercas):
   prender o apagar la voz, **Probar la voz**, cómo instalar la app y ayuda de permisos.
@@ -302,7 +402,7 @@ acelerómetro: es normal.
 
 ---
 
-## 9. Problemas frecuentes
+## 10. Problemas frecuentes
 
 | Problema | Qué hacer |
 |---|---|
@@ -318,10 +418,17 @@ acelerómetro: es normal.
 | «Esta ruta es muy larga para el mapa sin conexión» | El mapa sin conexión es para zonas pequeñas (rutas de hasta unos 10 km). Parte la ruta en tramos más cortos y descarga cada uno. |
 | La descarga del mapa falla o se corta | Revisa la conexión e intenta otra vez; no se guarda un mapa a medias. Si estabas actualizando, el mapa anterior sigue sirviendo. |
 | Quiero liberar espacio | Abre el tramo → **Mapa sin conexión** → **Borrar mapa descargado**. Ahí mismo ves cuánto ocupa. |
+| «Sin internet no puedo calcular la ruta» o «Sin internet no puedo buscar lugares» | El GPS normal necesita internet para buscar el lugar y calcular la ruta. Conéctate y vuelve a intentar. Tus tramos de rally siguen funcionando sin conexión. |
+| «No pude calcular la ruta» o «El servicio de rutas tardó mucho» | El servicio gratuito de calles (OSRM) no respondió. Revisa tu internet y toca **Empezar ruta** otra vez en un momento. |
+| «No encontré una ruta por calles» | Prueba con otro lugar, más cercano o dentro de una vía; o toca otro punto en el mapa. |
+| «No encontré ese lugar» al buscar | Escribe también la ciudad (por ejemplo «Calle 26, Bogotá») o toca un punto en el mapa. |
+| «Te saliste de la ruta» | Vuelve a la línea celeste. Si sigues lejos, Tramo calcula otra ruta desde donde estás (necesita internet). |
+| En el GPS no suena la voz | Sube el volumen multimedia, quita el modo silencio del iPhone y revisa **Ajustes → Probar la voz**. La voz se activa al tocar **Empezar ruta**; si no suena, toca **Terminar** y vuelve a empezar. |
+| El GPS no me lleva por dónde quiero | Tramo usa el servidor gratuito de calles de OpenStreetMap (OSRM) y no conoce el estado del tráfico. Para un destino distinto, cambia el lugar o toca otro punto en el mapa. |
 
 ---
 
-## 10. Cómo funciona (para curiosos)
+## 11. Cómo funciona (para curiosos)
 
 - **Detección de curvas:** el recorrido grabado se re-muestrea cada 5 m y se suaviza. Se calcula la
   curvatura a lo largo del camino; donde la curvatura supera un umbral hay una curva. El grado 1–6 sale
@@ -336,6 +443,14 @@ acelerómetro: es normal.
 - **Rutas dibujadas:** los puntos que marcas (o el trazo que haces con el dedo, ya simplificado y
   sin puntos repetidos) pasan por el mismo detector de curvas que un tramo grabado: se unen en línea
   recta y se re-muestrean cada 5 m. Por eso salen las mismas notas que grabando.
+- **GPS normal:** la búsqueda usa Nominatim (hasta 5 resultados y una consulta por segundo como
+  máximo) y la ruta usa OSRM (trazo completo y maniobras). `nav.js` convierte cada maniobra en una
+  frase en español y en una flecha, y calcula a qué distancia del inicio empieza. El motor
+  (`NavEngine`) te ubica sobre la ruta igual que el copiloto: dice «sigue recto» cuando la próxima
+  maniobra queda a más de 450 m, avisa la maniobra a 260 m y otra vez a 55 m («ahora»), y dice
+  «llegaste a tu destino» a 28 m del final. Si te alejas más de 50 m de la ruta, avisa y a los
+  4,5 segundos pide otra ruta desde donde estás. Guardar la ruta como tramo usa el mismo detector
+  de curvas.
 - **Mapa:** se dibuja sobre un `<canvas>` con piezas PNG de OpenTopoMap (256×256 px), calculando
   qué piezas caen en pantalla y a qué escala (`tiles.js` hace las cuentas; `map.js` pinta y maneja
   los gestos). En el editor de ruta se puede tocar, arrastrar puntos, hacer pinza con dos dedos y
@@ -361,6 +476,7 @@ public/                 la app (se publica esta carpeta)
     app.js              controlador de pantallas y flujos
     map.js              mapa (teselas, ruta, puntos, gestos) y caché de mapas sin conexión
     tiles.js            cuentas de teselas, plan de descarga y simplificación del trazo
+    nav.js              GPS normal: búsqueda, ruta por calles (OSRM) y guía por voz
     geo.js              geometría, proyección sobre el recorrido y velocidad
     curves.js           detección de curvas y notas
     recorder.js         grabación del tramo
@@ -382,7 +498,7 @@ No requiere instalar dependencias. Solo necesitas Node 18 o más nuevo para las 
 servidor de archivos estáticos para probar en el navegador.
 
 ```bash
-# Pruebas de lógica (curvas, copiloto, telemetría, velocidad, mapas y rutas dibujadas)
+# Pruebas de lógica (curvas, copiloto, telemetría, velocidad, mapas, rutas dibujadas y GPS)
 node --test tests/*.test.mjs
 
 # Servir la app en local
